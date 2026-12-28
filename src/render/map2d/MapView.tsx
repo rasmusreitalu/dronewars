@@ -39,23 +39,29 @@ interface View {
   oy: number
 }
 
-// Pan'i marginaal: kaart tohib liikuda ka osaliselt ekraanilt välja (serva taha
-// tekib tühja ruumi). Ilma selleta on scale=1 juures pan täielikult lukus
-// (terve kaart mahub ekraanile) ja "hiirega kinni võtmine + liigutamine"
-// ei teeks näiliselt midagi.
-const PAN_MARGIN_X = Math.round(CANVAS_W * 0.5)
-const PAN_MARGIN_Y = Math.round(CANVAS_H * 0.5)
-
-// Piirab zoom'i ja pan'i mõistlikesse piiridesse (marginaaliga üle serva)
+// Range clamp: kaart peab ALATI kogu lõuendi katma – dragida saab ainult
+// kaardi piires, tühja ruumi serva taha ei tohi tekkida. Seetõttu on pan
+// scale=1 juures (terve kaart mahub ekraanile) loomulikult lukus; algvaade
+// on veidi sisse zoom'itud, et drag kohe töötaks.
 function clampView(v: View): View {
   const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale))
-  const minOx = CANVAS_W - CANVAS_W * scale - PAN_MARGIN_X
-  const minOy = CANVAS_H - CANVAS_H * scale - PAN_MARGIN_Y
+  const minOx = CANVAS_W - CANVAS_W * scale // ≤ 0
+  const minOy = CANVAS_H - CANVAS_H * scale // ≤ 0
   return {
     scale,
-    ox: Math.min(PAN_MARGIN_X, Math.max(minOx, v.ox)),
-    oy: Math.min(PAN_MARGIN_Y, Math.max(minOy, v.oy)),
+    ox: Math.min(0, Math.max(minOx, v.ox)),
+    oy: Math.min(0, Math.max(minOy, v.oy)),
   }
+}
+
+// Algvaade: veidi sisse zoom'itud, lääne serva ankurdatud (mängija linnad ja
+// rinne on mapgen'i järgi alati läänes) – drag töötab kohe kaardi piires ja
+// algus näitab kohe oma linnu + rindejoont. Double-click resetib siia.
+const INITIAL_SCALE = 1.25
+const INITIAL_VIEW: View = {
+  scale: INITIAL_SCALE,
+  ox: 0, // lääne serv – oma linnad ja front on kohe näha
+  oy: (CANVAS_H - CANVAS_H * INITIAL_SCALE) / 2,
 }
 
 // Continuous terrain color ramp (deep water → shallows → shore → grass →
@@ -232,7 +238,7 @@ function drawTargetIcon(
 export function MapView({ state, alpha, selectedTargetId, selectedCityId, selectedFobId, onSelectTarget, onSelectCity, onSelectFOB, fobPlacementMode, onPlaceFOB }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
-  const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 })
+  const [view, setView] = useState<View>({ ...INITIAL_VIEW })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{
@@ -843,7 +849,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           display: 'block',
         }}
         title="Drag = pan · Wheel = zoom · Double-click = reset view"
-        onDoubleClick={() => setView({ scale: 1, ox: 0, oy: 0 })}
+        onDoubleClick={() => setView({ ...INITIAL_VIEW })}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
