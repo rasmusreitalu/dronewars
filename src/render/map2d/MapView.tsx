@@ -1,0 +1,698 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  City,
+  FOB_MAX_DIST_FROM_FRONT,
+  GameState,
+  Target,
+  WORLD_H,
+  WORLD_W,
+  borderX,
+  cityADZone,
+  frontX,
+  getAssetType,
+  pointAtRoute,
+} from '../../sim'
+
+interface Props {
+  state: GameState
+  alpha: number // 0..1 interpolatsioon järgmise tick'ini (sujuv 60 fps liikumine)
+  selectedTargetId: string | null
+  selectedCityId: string | null
+  onSelectTarget: (id: string) => void
+  onSelectCity: (id: string) => void
+  fobPlacementMode: boolean
+  onPlaceFOB: (x: number, y: number) => void
+}
+
+const CANVAS_W = 1000
+const CANVAS_H = 667 // world is 1200x800 km → 3:2 aspect
+const MIN_SCALE = 1 // ei saa välja zoomida kaugemale kui "kogu kaart mahub"
+const MAX_SCALE = 6
+
+interface View {
+  scale: number
+  ox: number
+  oy: number
+}
+
+// Piirab zoom'i ja pan'i nii, et kaart ei läheks kunagi ekraanilt välja
+function clampView(v: View): View {
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale))
+  const minOx = CANVAS_W - CANVAS_W * scale // ≤ 0
+  const minOy = CANVAS_H - CANVAS_H * scale // ≤ 0
+  return {
+    scale,
+    ox: Math.min(0, Math.max(minOx, v.ox)),
+    oy: Math.min(0, Math.max(minOy, v.oy)),
+  }
+}
+
+// Continuous terrain color ramp (deep water → shallows → shore → grass →
+// forest → hills → rock → peaks), lerped between stops for smooth gradients.
+const TERRAIN_STOPS: [number, [number, number, number]][] = [
+  [0.0, [13, 30, 52]],
+  [0.3, [22, 50, 79]],
+  [0.34, [29, 74, 110]],
+  [0.37, [122, 115, 85]],
+  [0.42, [63, 92, 54]],
+  [0.58, [51, 80, 44]],
+  [0.72, [74, 74, 60]],
+  [0.85, [107, 107, 96]],
+  [1.0, [140, 140, 130]],
+]
+
+function terrainRGB(h: number): [number, number, number] {
+  for (let i = 1; i < TERRAIN_STOPS.length; i++) {
+    if (h <= TERRAIN_STOPS[i][0]) {
+      const [h0, c0] = TERRAIN_STOPS[i - 1]
+      const [h1, c1] = TERRAIN_STOPS[i]
+      const t = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)))
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * t),
+        Math.round(c0[1] + (c1[1] - c0[1]) * t),
+        Math.round(c0[2] + (c1[2] - c0[2]) * t),
+      ]
+    }
+  }
+  return [140, 140, 130]
+}
+
+// Distinct icon per target kind
+function drawTargetIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: Target['kind'],
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.fillStyle = color
+  ctx.strokeStyle = color
+  switch (kind) {
+    case 'bridge': // two parallel lines
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(x - 7, y - 3)
+      ctx.lineTo(x + 7, y - 3)
+      ctx.moveTo(x - 7, y + 3)
+      ctx.lineTo(x + 7, y + 3)
+      ctx.stroke()
+      break
+    case 'depot': // triangle
+      ctx.beginPath()
+      ctx.moveTo(x, y - 6)
+      ctx.lineTo(x + 6, y + 5)
+      ctx.lineTo(x - 6, y + 5)
+      ctx.closePath()
+      ctx.fill()
+      break
+    case 'radar': // dot + waves
+      ctx.beginPath()
+      ctx.arc(x, y, 4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.arc(x, y, 8, -0.7, 0.7)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y, 8, Math.PI - 0.7, Math.PI + 0.7)
+      ctx.stroke()
+      break
+    case 'command': // diamond
+      ctx.beginPath()
+      ctx.moveTo(x, y - 7)
+      ctx.lineTo(x + 7, y)
+      ctx.lineTo(x, y + 7)
+      ctx.lineTo(x - 7, y)
+      ctx.closePath()
+      ctx.fill()
+      break
+    case 'sam': // triangle outline + dot
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x, y - 7)
+      ctx.lineTo(x + 6, y + 5)
+      ctx.lineTo(x - 6, y + 5)
+      ctx.closePath()
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y + 1, 1.5, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    case 'airfield': // runway
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(-0.5)
+      ctx.fillRect(-8, -2, 16, 4)
+      ctx.restore()
+      break
+  }
+}
+
+export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSelectTarget, onSelectCity, fobPlacementMode, onPlaceFOB }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
+  const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 })
+  const dragRef = useRef<{
+    x: number
+    y: number
+    ox: number
+    oy: number
+    scaleX: number
+    scaleY: number
+  } | null>(null)
+
+  const worldToScreen = useCallback(
+    (x: number, y: number) => ({
+      x: (x / WORLD_W) * CANVAS_W * view.scale + view.ox,
+      y: (y / WORLD_H) * CANVAS_H * view.scale + view.oy,
+    }),
+    [view],
+  )
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const { map, cities, targets, missions } = state
+    const S = (CANVAS_W / WORLD_W) * view.scale
+
+    // --- Static terrain layer, cached per view (pan/zoom) ---
+    const terrainKey = `${view.scale}|${view.ox}|${view.oy}|${map.seed}|${state.frontShift}`
+    if (!terrainRef.current || terrainRef.current.key !== terrainKey) {
+      const off = document.createElement('canvas')
+      off.width = CANVAS_W
+      off.height = CANVAS_H
+      const tctx = off.getContext('2d')!
+      tctx.fillStyle = '#0b1020'
+      tctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
+
+      // Smooth terrain: one pixel per heightmap cell with a continuous color
+      // ramp, then bilinear upscale → soft gradients instead of hard blocks.
+      const small = document.createElement('canvas')
+      small.width = map.cellsX
+      small.height = map.cellsY
+      const sctx = small.getContext('2d')!
+      const img = sctx.createImageData(map.cellsX, map.cellsY)
+      for (let i = 0; i < map.cellsX * map.cellsY; i++) {
+        const [r, g, b] = terrainRGB(map.heightmap[i])
+        img.data[i * 4] = r
+        img.data[i * 4 + 1] = g
+        img.data[i * 4 + 2] = b
+        img.data[i * 4 + 3] = 255
+      }
+      sctx.putImageData(img, 0, 0)
+      tctx.imageSmoothingEnabled = true
+      tctx.imageSmoothingQuality = 'high'
+      tctx.drawImage(small, view.ox, view.oy, CANVAS_W * view.scale, CANVAS_H * view.scale)
+
+      // Strategic grid every 100 km
+      tctx.strokeStyle = 'rgba(223, 230, 245, 0.05)'
+      tctx.lineWidth = 1
+      for (let gx = 250; gx < WORLD_W; gx += 250) {
+        const p = worldToScreen(gx, 0)
+        tctx.beginPath()
+        tctx.moveTo(p.x, 0)
+        tctx.lineTo(p.x, CANVAS_H)
+        tctx.stroke()
+      }
+      for (let gy = 250; gy < WORLD_H; gy += 250) {
+        const p = worldToScreen(0, gy)
+        tctx.beginPath()
+        tctx.moveTo(0, p.y)
+        tctx.lineTo(CANVAS_W, p.y)
+        tctx.stroke()
+      }
+
+      // Occupied defender territory (between front line and border) – light red
+      tctx.beginPath()
+      for (let y = 0; y <= WORLD_H; y += 10) {
+        const p = worldToScreen(frontX(map.front, y, state.frontShift), y)
+        if (y === 0) tctx.moveTo(p.x, p.y)
+        else tctx.lineTo(p.x, p.y)
+      }
+      for (let y = WORLD_H; y >= 0; y -= 10) {
+        const p = worldToScreen(borderX(map, y, state.frontShift), y)
+        tctx.lineTo(p.x, p.y)
+      }
+      tctx.closePath()
+      tctx.fillStyle = 'rgba(120, 30, 30, 0.10)'
+      tctx.fill()
+
+      // Enemy proper (east of the border) – stronger red
+      tctx.beginPath()
+      tctx.moveTo(CANVAS_W + 50, -50)
+      for (let y = 0; y <= WORLD_H; y += 10) {
+        const p = worldToScreen(borderX(map, y, state.frontShift), y)
+        tctx.lineTo(p.x, p.y)
+      }
+      tctx.lineTo(CANVAS_W + 50, CANVAS_H + 50)
+      tctx.closePath()
+      tctx.fillStyle = 'rgba(120, 30, 30, 0.22)'
+      tctx.fill()
+
+      // International border – solid light line
+      tctx.beginPath()
+      for (let y = 0; y <= WORLD_H; y += 10) {
+        const p = worldToScreen(borderX(map, y, state.frontShift), y)
+        if (y === 0) tctx.moveTo(p.x, p.y)
+        else tctx.lineTo(p.x, p.y)
+      }
+      tctx.strokeStyle = '#dfe6f5'
+      tctx.lineWidth = 2.5
+      tctx.stroke()
+
+      // Front line – thick bright red dashed, with hachures pointing east
+      tctx.beginPath()
+      for (let y = 0; y <= WORLD_H; y += 10) {
+        const p = worldToScreen(frontX(map.front, y, state.frontShift), y)
+        if (y === 0) tctx.moveTo(p.x, p.y)
+        else tctx.lineTo(p.x, p.y)
+      }
+      tctx.strokeStyle = '#ff5252'
+      tctx.lineWidth = 3
+      tctx.setLineDash([10, 6])
+      tctx.stroke()
+      tctx.setLineDash([])
+
+      // Hachures (small ticks on the enemy side of the front line)
+      tctx.strokeStyle = '#ff5252'
+      tctx.lineWidth = 1.5
+      for (let y = 0; y <= WORLD_H; y += 30) {
+        const p = worldToScreen(frontX(map.front, y, state.frontShift), y)
+        const p2 = worldToScreen(frontX(map.front, y + 30, state.frontShift), y + 30)
+        const ang = Math.atan2(p2.y - p.y, p2.x - p.x)
+        let nx = Math.cos(ang + Math.PI / 2)
+        let ny = Math.sin(ang + Math.PI / 2)
+        if (nx < 0) {
+          nx = -nx
+          ny = -ny
+        } // point east
+        tctx.beginPath()
+        tctx.moveTo(p.x, p.y)
+        tctx.lineTo(p.x + nx * 7, p.y + ny * 7)
+        tctx.stroke()
+      }
+
+      // Labels for border and front line
+      tctx.font = 'bold 12px sans-serif'
+      const fp = worldToScreen(frontX(map.front, 100, state.frontShift), 100)
+      tctx.fillStyle = '#ff8080'
+      tctx.fillText('FRONT LINE', fp.x + 8, 37)
+      const bp = worldToScreen(borderX(map, 100, state.frontShift), 100)
+      tctx.fillStyle = '#dfe6f5'
+      tctx.fillText('BORDER', bp.x + 8, 59)
+
+      terrainRef.current = { key: terrainKey, canvas: off }
+    }
+    ctx.drawImage(terrainRef.current.canvas, 0, 0)
+
+    // --- Dynamic layer ---
+
+    // FOB placement mode: highlight the valid band east of the front line
+    if (fobPlacementMode) {
+      ctx.beginPath()
+      for (let y = 0; y <= WORLD_H; y += 20) {
+        const p = worldToScreen(frontX(map.front, y, state.frontShift), y)
+        if (y === 0) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      }
+      for (let y = WORLD_H; y >= 0; y -= 20) {
+        const p = worldToScreen(frontX(map.front, y, state.frontShift) + FOB_MAX_DIST_FROM_FRONT, y)
+        ctx.lineTo(p.x, p.y)
+      }
+      ctx.closePath()
+      ctx.fillStyle = 'rgba(46, 125, 50, 0.18)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(46, 125, 50, 0.6)'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([6, 4])
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+
+    // Player city AD zones (blue) – intercept enemy missions en route
+    for (const c of cities) {
+      if (c.destroyed) continue
+      const zone = cityADZone(c)
+      const p = worldToScreen(c.pos.x, c.pos.y)
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, zone.radius * S, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(90, 169, 230, ${0.04 + 0.05 * c.adLevel})`
+      ctx.fill()
+      ctx.strokeStyle = `rgba(90, 169, 230, ${0.15 + 0.1 * c.adLevel})`
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+
+    // Air defense zones – intel-based only (fog of war)
+    for (const t of targets) {
+      if (t.destroyed || t.intel.confidence < 0.15) continue
+      const p = worldToScreen(t.zone.x, t.zone.y)
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, t.zone.radius * S, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(224, 82, 82, ${0.05 + 0.15 * t.intel.knownAirDefense * t.intel.confidence})`
+      ctx.fill()
+      ctx.strokeStyle = `rgba(224, 82, 82, ${0.2 + 0.4 * t.intel.confidence})`
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+
+    // Missions: faint full route, bright flown trail, heading-rotated markers.
+    // Distance is interpolated with alpha → smooth 60 fps movement between ticks.
+    for (const m of missions) {
+      if (m.status !== 'enroute' && m.status !== 'attacking') continue
+      const dt = getAssetType(state, m.droneTypeId)
+      const isRocket = dt?.kind === 'rocket'
+      const isEnemy = m.side === 'enemy'
+
+      ctx.beginPath()
+      m.route.forEach((wp, i) => {
+        const p = worldToScreen(wp.x, wp.y)
+        if (i === 0) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      })
+      ctx.strokeStyle = isEnemy ? 'rgba(224, 82, 82, 0.25)' : 'rgba(240, 180, 41, 0.22)'
+      ctx.lineWidth = 1
+      ctx.setLineDash([4, 6])
+      ctx.stroke()
+      ctx.setLineDash([])
+
+      if (m.status === 'enroute' && dt) {
+        const d = Math.min(m.distanceFlown + dt.speed * alpha, m.routeLength)
+
+        // Flown trail (bright) – makes progress visible in real time
+        const N = 24
+        ctx.beginPath()
+        for (let i = 0; i <= N; i++) {
+          const wp = pointAtRoute(m.route, m.cumLengths, (i / N) * d)
+          const sp = worldToScreen(wp.x, wp.y)
+          if (i === 0) ctx.moveTo(sp.x, sp.y)
+          else ctx.lineTo(sp.x, sp.y)
+        }
+        ctx.strokeStyle = isEnemy ? 'rgba(224, 82, 82, 0.6)' : 'rgba(240, 180, 41, 0.6)'
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        // Heading from recent movement
+        const pos = pointAtRoute(m.route, m.cumLengths, d)
+        const back = pointAtRoute(m.route, m.cumLengths, Math.max(0, d - 3))
+        const ang = Math.atan2(pos.y - back.y, pos.x - back.x)
+        const p = worldToScreen(pos.x, pos.y)
+
+        // Glow around the group
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, 10, 0, Math.PI * 2)
+        ctx.fillStyle = isEnemy ? 'rgba(224, 82, 82, 0.15)' : 'rgba(240, 180, 41, 0.15)'
+        ctx.fill()
+
+        // Formation markers rotated to heading; rockets get a flame trail
+        const shown = Math.min(m.dronesAlive, 8)
+        for (let i = 0; i < shown; i++) {
+          const ox = ((i % 3) - 1) * 9
+          const oy = (Math.floor(i / 3) - 0.5) * 9
+          ctx.save()
+          ctx.translate(p.x + ox, p.y + oy)
+          ctx.rotate(ang)
+          if (isRocket) {
+            ctx.beginPath()
+            ctx.moveTo(-5, 0)
+            ctx.lineTo(-18, 0)
+            ctx.strokeStyle = 'rgba(255, 140, 50, 0.9)'
+            ctx.lineWidth = 2.5
+            ctx.stroke()
+          }
+          ctx.beginPath()
+          ctx.moveTo(7, 0)
+          ctx.lineTo(-4, -4)
+          ctx.lineTo(-4, 4)
+          ctx.closePath()
+          ctx.fillStyle = isEnemy ? '#ff6b6b' : isRocket ? '#ffd27a' : '#f0b429'
+          ctx.fill()
+          ctx.restore()
+        }
+
+        // Live progress label
+        ctx.fillStyle = isEnemy ? '#ff8080' : '#f0b429'
+        ctx.font = '11px monospace'
+        ctx.fillText(
+          `${m.id} ${m.dronesAlive}/${m.totalDrones} ${Math.round((d / m.routeLength) * 100)}%`,
+          p.x + 14,
+          p.y - 10,
+        )
+      }
+    }
+
+    // Player cities (ring marker, hp bar when damaged, X when destroyed)
+    cities.forEach((c, idx) => {
+      const p = worldToScreen(c.pos.x, c.pos.y)
+      const damaged = c.hp < c.maxHp && !c.destroyed
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2)
+      ctx.fillStyle = c.destroyed ? '#555' : damaged ? '#e0a052' : '#5aa9e6'
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2)
+      ctx.strokeStyle = c.destroyed ? 'rgba(120,120,120,0.4)' : 'rgba(90, 169, 230, 0.4)'
+      ctx.lineWidth = 1
+      ctx.stroke()
+      if (c.destroyed) {
+        ctx.strokeStyle = '#888'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(p.x - 5, p.y - 5)
+        ctx.lineTo(p.x + 5, p.y + 5)
+        ctx.moveTo(p.x + 5, p.y - 5)
+        ctx.lineTo(p.x - 5, p.y + 5)
+        ctx.stroke()
+      }
+      ctx.fillStyle = c.destroyed ? '#777' : damaged ? '#ffb3b3' : '#9ecfff'
+      ctx.font = '11px sans-serif'
+      ctx.fillText(c.name, p.x + 9, idx % 2 === 0 ? p.y + 4 : p.y - 8)
+      if (damaged) {
+        ctx.fillStyle = '#1a2138'
+        ctx.fillRect(p.x - 20, p.y + 9, 40, 3)
+        ctx.fillStyle = '#e05252'
+        ctx.fillRect(p.x - 20, p.y + 9, 40 * (c.hp / c.maxHp), 3)
+      }
+      if (c.id === selectedCityId) {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2)
+        ctx.strokeStyle = '#f0b429'
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
+    })
+
+    // FOBs (forward operating bases) – diamond markers, no AA capability
+    state.fobs.forEach((f) => {
+      const p = worldToScreen(f.pos.x, f.pos.y)
+      const building = f.constructionTicks > 0
+      ctx.save()
+      ctx.translate(p.x, p.y)
+      ctx.rotate(Math.PI / 4)
+      ctx.fillStyle = f.destroyed ? '#555' : building ? '#8a6d1a' : '#2e7d32'
+      ctx.fillRect(-5, -5, 10, 10)
+      ctx.strokeStyle = f.destroyed ? '#777' : '#7ee08a'
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(-5, -5, 10, 10)
+      ctx.restore()
+      if (f.destroyed) {
+        ctx.strokeStyle = '#888'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(p.x - 6, p.y - 6)
+        ctx.lineTo(p.x + 6, p.y + 6)
+        ctx.moveTo(p.x + 6, p.y - 6)
+        ctx.lineTo(p.x - 6, p.y + 6)
+        ctx.stroke()
+      }
+      ctx.fillStyle = f.destroyed ? '#777' : '#7ee08a'
+      ctx.font = '11px sans-serif'
+      ctx.fillText(
+        f.name + (building && !f.destroyed ? ` (${f.constructionTicks})` : ''),
+        p.x + 9,
+        p.y + 4,
+      )
+      if (f.hp < f.maxHp && !f.destroyed) {
+        ctx.fillStyle = '#1a2138'
+        ctx.fillRect(p.x - 20, p.y + 9, 40, 3)
+        ctx.fillStyle = '#e05252'
+        ctx.fillRect(p.x - 20, p.y + 9, 40 * (f.hp / f.maxHp), 3)
+      }
+    })
+
+    // Targets with distinct icons per kind (alternating label offset)
+    targets.forEach((t, idx) => {
+      const p = worldToScreen(t.pos.x, t.pos.y)
+      const selected = t.id === selectedTargetId
+      const color = t.destroyed ? '#555' : selected ? '#f0b429' : '#e05252'
+      drawTargetIcon(ctx, t.kind, p.x, p.y, color)
+      if (t.destroyed) {
+        ctx.strokeStyle = '#888'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(p.x - 6, p.y - 6)
+        ctx.lineTo(p.x + 6, p.y + 6)
+        ctx.moveTo(p.x + 6, p.y - 6)
+        ctx.lineTo(p.x - 6, p.y + 6)
+        ctx.stroke()
+      }
+      ctx.fillStyle = t.destroyed ? '#777' : '#ffb3b3'
+      ctx.font = '11px sans-serif'
+      ctx.fillText(t.name, p.x + 11, idx % 2 === 0 ? p.y + 4 : p.y - 10)
+      if (selected) {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2)
+        ctx.strokeStyle = '#f0b429'
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
+    })
+
+    // --- Screen-space overlays ---
+
+    // Map frame
+    ctx.strokeStyle = 'rgba(240, 180, 41, 0.35)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(1, 1, CANVAS_W - 2, CANVAS_H - 2)
+
+    // Scale bar (200 km), bottom-left
+    const barKm = 500
+    const barPx = (barKm / WORLD_W) * CANVAS_W * view.scale
+    const bx = 18
+    const by = CANVAS_H - 22
+    ctx.strokeStyle = '#dfe6f5'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(bx, by)
+    ctx.lineTo(bx + barPx, by)
+    ctx.moveTo(bx, by - 4)
+    ctx.lineTo(bx, by + 4)
+    ctx.moveTo(bx + barPx, by - 4)
+    ctx.lineTo(bx + barPx, by + 4)
+    ctx.stroke()
+    ctx.fillStyle = '#dfe6f5'
+    ctx.font = '11px sans-serif'
+    ctx.fillText(`${barKm} km`, bx + barPx + 8, by + 4)
+
+    // North arrow, top-right
+    const nx = CANVAS_W - 34
+    const ny = 34
+    ctx.fillStyle = '#dfe6f5'
+    ctx.beginPath()
+    ctx.moveTo(nx, ny - 12)
+    ctx.lineTo(nx - 6, ny + 6)
+    ctx.lineTo(nx, ny + 2)
+    ctx.lineTo(nx + 6, ny + 6)
+    ctx.closePath()
+    ctx.fill()
+    ctx.font = 'bold 11px sans-serif'
+    ctx.fillText('N', nx - 4, ny + 20)
+  }, [state, alpha, view, selectedTargetId, selectedCityId, fobPlacementMode, worldToScreen])
+
+  // Zoom: center-anchored, clamped so you can never zoom out past the full map
+  const onWheel = (e: React.WheelEvent) => {
+    setView((v) => {
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
+      const newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor))
+      const k = newScale / v.scale
+      const cx = CANVAS_W / 2
+      const cy = CANVAS_H / 2
+      return clampView({
+        scale: newScale,
+        ox: cx - (cx - v.ox) * k,
+        oy: cy - (cy - v.oy) * k,
+      })
+    })
+  }
+  // Drag-pan: pointer events + pointer capture → lohistamine töötab ka siis,
+  // kui kursor libiseb lõuendi pealt välja. Delta skaliseeritakse lõuendi
+  // kuvamis-suhte järgi (CSS px → lõuendi px), et kaart liiguks kursori all.
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    const rect = (e.target as HTMLElement).getBoundingClientRect()
+    dragRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      ox: view.ox,
+      oy: view.oy,
+      scaleX: CANVAS_W / rect.width,
+      scaleY: CANVAS_H / rect.height,
+    }
+    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = dragRef.current
+    if (!d) return
+    const dx = (e.clientX - d.x) * d.scaleX
+    const dy = (e.clientY - d.y) * d.scaleY
+    setView((v) => clampView({ ...v, ox: d.ox + dx, oy: d.oy + dy }))
+  }
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = dragRef.current
+    dragRef.current = null
+    if (!d) return
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) {
+      // Click (mitte drag): hit-test sihtmärgid ja linnad
+      const rect = (e.target as HTMLElement).getBoundingClientRect()
+      const cx = (e.clientX - rect.left) * (CANVAS_W / rect.width)
+      const cy = (e.clientY - rect.top) * (CANVAS_H / rect.height)
+      if (fobPlacementMode) {
+        // FOB placement: teisenda ekraani-koordinaadid maailma koordinaatideks
+        const wx = ((cx - view.ox) / (CANVAS_W * view.scale)) * WORLD_W
+        const wy = ((cy - view.oy) / (CANVAS_H * view.scale)) * WORLD_H
+        onPlaceFOB(wx, wy)
+        return
+      }
+      let bestTarget: Target | null = null
+      let bestCity: City | null = null
+      let bestD = 16
+      for (const t of state.targets) {
+        const p = worldToScreen(t.pos.x, t.pos.y)
+        const dd = Math.hypot(p.x - cx, p.y - cy)
+        if (dd < bestD) {
+          bestD = dd
+          bestTarget = t
+          bestCity = null
+        }
+      }
+      for (const c of state.cities) {
+        const p = worldToScreen(c.pos.x, c.pos.y)
+        const dd = Math.hypot(p.x - cx, p.y - cy)
+        if (dd < bestD) {
+          bestD = dd
+          bestCity = c
+          bestTarget = null
+        }
+      }
+      if (bestTarget) onSelectTarget(bestTarget.id)
+      else if (bestCity) onSelectCity(bestCity.id)
+    }
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={CANVAS_W}
+      height={CANVAS_H}
+      data-focusable
+      tabIndex={0}
+      style={{
+        width: '100%',
+        maxWidth: CANVAS_W,
+        background: '#0b1020',
+        cursor: fobPlacementMode ? 'crosshair' : 'grab',
+        touchAction: 'none',
+        display: 'block',
+      }}
+      onWheel={onWheel}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => {
+        dragRef.current = null
+      }}
+    />
+  )
+}

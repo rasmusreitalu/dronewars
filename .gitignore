@@ -1,0 +1,6 @@
+node_modules
+dist
+*.local
+.cf-api-token
+.cf-account-id
+.wrangler/

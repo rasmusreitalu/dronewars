@@ -1,0 +1,740 @@
+import { createRng, nextRandom } from './rng'
+import {
+  City,
+  DroneType,
+  FOB,
+  GameState,
+  Mission,
+  ResearchBranch,
+  SIM_TICK_MS,
+  Target,
+  Vec2,
+  WORLD_H,
+  frontX,
+} from './types'
+import { DRONE_TYPES, ENEMY_TYPES, generateWorld } from './mapgen'
+
+// ---------------------------------------------------------------------------
+// Konstandid
+// ---------------------------------------------------------------------------
+
+/** Mängija maksimaalne assetikogus kokku (kõik tüübid). */
+export const ASSET_CAP = 40
+
+/** Luureandmete (intel) lagunemine tick'i kohta – sihtmärgi AA info vanuneb. */
+export const INTEL_DECAY_PER_TICK = 0.0001
+
+/** Satelliidi ülelendude vahemik tick'ides – värskendab luuret. */
+export const SATELLITE_INTERVAL = 1500
+
+/** Kui mitu tick'i kestab rünnak sihtmärgi kohal (terminal faas). */
+export const ATTACK_DURATION_TICKS = 5
+
+/** AA atritsioon: baas-tõenäosus tick'i kohta, et AA tabab ühe drooni. */
+export const AA_ATTRITION_PER_TICK = 0.0004
+
+/** Linna AD atritsioon vaenlase missioonidele mööda teekonda (kordaja). */
+const CITY_AD_ATTRITION_MULT = 8
+
+/** Esimene vaenlase rünnak tick (1800 = 3 min 1x kiirusel). */
+export const FIRST_ENEMY_ATTACK_TICK = 1800
+
+/** Vaenlase rünnakute vahemik tick'ides. */
+export const ENEMY_ATTACK_INTERVAL_MIN = 1200
+export const ENEMY_ATTACK_INTERVAL_MAX = 2400
+
+/** Linna isetaastumine tick'i kohta (maxHp murdosana). */
+export const CITY_REGEN_PER_TICK = 0.0002
+
+/** Remondi kiirenduse kordaja (3x). */
+export const REPAIR_BOOST_MULT = 3
+
+/** Maksimaalne samaaegsete remondi kiirenduste arv. */
+export const MAX_REPAIR_BOOSTS = 2
+
+/** Vaenlase sihtmärgi HP isetaastumine tick'i kohta. */
+export const TARGET_REGEN_PER_TICK = 0.0001
+
+/** AD patarei maksimaalne tase. */
+export const MAX_AD_LEVEL = 3
+
+/** AD patarei ehitamise aeg tick'ides (600 = 60 s 1x kiirusel). */
+export const AD_BUILD_TICKS = 600
+
+/** Rindejoone nihke piirid (km). */
+export const FRONT_SHIFT_MAX = 600
+export const FRONT_SHIFT_MIN = -150
+
+/** Rindejoone nihe, kui mängija kaotab linna (läände). */
+export const FRONT_LOSS_ON_CITY_LOST = 60
+
+/** Rindejoone nihe itta mitte-AA sihtmärgi hävitamise eest (km). */
+export const FRONT_GAIN: Record<string, number> = {
+  bridge: 20,
+  depot: 25,
+  command: 40,
+  airfield: 50,
+  sam: 0,
+  radar: 0,
+}
+
+/** Algne laoseis. */
+const INITIAL_STOCK: Record<string, number> = { shrike: 8, hammer: 3, lance: 4 }
+
+// --- R&D -------------------------------------------------------------------
+
+export const MAX_RESEARCH_LEVEL = 3
+
+/** Uurimuse maksumus tick'ides taseme saavutamiseks (1→600, 2→1200, 3→2400). */
+export const RESEARCH_COST_TICKS: Record<number, number> = { 1: 600, 2: 1200, 3: 2400 }
+
+/** Efekt taseme kohta (murdosa). */
+export const RESEARCH_EFFECT: Record<ResearchBranch, number> = {
+  production: 0.15, // buildTime -15%
+  speed: 0.15, // speed +15%
+  payload: 0.2, // payload +20%
+}
+
+// --- FOB -------------------------------------------------------------------
+
+export const MAX_FOBS = 3
+export const FOB_BUILD_TICKS = 900
+export const FOB_MAX_DIST_FROM_FRONT = 400 // km rindejoonest ida pool
+export const FOB_MIN_SPACING = 150 // km teistest FOB-idest/linnadest
+const FOB_HP = 50
+
+// --- Vaenlase eskaleerumine -------------------------------------------------
+
+export const ENEMY_TIER_TICKS = 3600 // iga 6 min mänguaega
+export const ENEMY_TIER_MAX = 5
+
+// ---------------------------------------------------------------------------
+// Oleku loomine
+// ---------------------------------------------------------------------------
+
+export function createInitialState(seed: number = 42): GameState {
+  const { map, cities, targets } = generateWorld(seed)
+  const droneTypes = DRONE_TYPES.map((d) => ({ ...d }))
+  return {
+    tick: 0,
+    rng: createRng(seed),
+    map,
+    cities,
+    targets,
+    droneTypes,
+    enemyTypes: ENEMY_TYPES.map((d) => ({ ...d })),
+    assets: { ...INITIAL_STOCK },
+    production: Object.fromEntries(droneTypes.map((d) => [d.id, 0])),
+    missions: [],
+    events: [],
+    speed: 1,
+    paused: false,
+    started: false,
+    nextId: 1,
+    nextEnemyAttackTick: FIRST_ENEMY_ATTACK_TICK,
+    frontShift: 0,
+    research: { levels: { production: 0, speed: 0, payload: 0 }, active: null, progress: 0 },
+    fobs: [],
+    enemyTier: 0,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Abifunktsioonid
+// ---------------------------------------------------------------------------
+
+export function getAssetType(state: GameState, id: string): DroneType | undefined {
+  return (
+    state.droneTypes.find((d) => d.id === id) ?? state.enemyTypes.find((d) => d.id === id)
+  )
+}
+
+/** Linna AD tsoon (raadius ja tugevus taseme järgi). Alati objekt (mitte null). */
+export function cityADZone(city: City): { radius: number; strength: number } {
+  if (city.destroyed || city.adLevel <= 0) return { radius: 0, strength: 0 }
+  return {
+    radius: 150 + 75 * (city.adLevel - 1),
+    strength: 0.25 + 0.15 * city.adLevel,
+  }
+}
+
+/** Linna terminali AA tabamise tõenäosus drooni kohta (0..1) – skaleerub HP-ga. */
+export function cityTerminalAD(city: City): number {
+  if (city.destroyed || city.adLevel <= 0) return 0
+  return (0.2 + 0.1 * city.adLevel) * (city.hp / city.maxHp)
+}
+
+function dist(a: Vec2, b: Vec2): number {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+/** Punkti asukoht mööda route'i läbitud kauguse järgi. */
+export function pointAtRoute(route: Vec2[], cum: number[], d: number): Vec2 {
+  if (route.length === 0) return { x: 0, y: 0 }
+  if (d <= 0) return route[0]
+  const total = cum[cum.length - 1]
+  if (d >= total) return route[route.length - 1]
+  let i = 0
+  while (i < cum.length - 1 && cum[i + 1] < d) i++
+  const segLen = cum[i + 1] - cum[i]
+  const t = segLen > 0 ? (d - cum[i]) / segLen : 0
+  return {
+    x: route[i].x + (route[i + 1].x - route[i].x) * t,
+    y: route[i].y + (route[i + 1].y - route[i].y) * t,
+  }
+}
+
+function cumLengths(route: Vec2[]): number[] {
+  const cum = [0]
+  for (let i = 1; i < route.length; i++) {
+    cum.push(cum[i - 1] + dist(route[i - 1], route[i]))
+  }
+  return cum
+}
+
+/** Kõik punktid, kust mängija missioone käivitada saab: linnad + operatiivsed FOB-id. */
+function launchPoints(state: GameState): Vec2[] {
+  const pts: Vec2[] = state.cities.filter((c) => !c.destroyed).map((c) => c.pos)
+  for (const f of state.fobs) {
+    if (!f.destroyed && f.constructionTicks === 0) pts.push(f.pos)
+  }
+  if (pts.length === 0) pts.push({ x: 100, y: WORLD_H / 2 }) // fallback
+  return pts
+}
+
+/** Ehita teekond lähimast stardipunktist (linn/FOB) sihtmärgini (kerge kaarevus). */
+function buildRoute(state: GameState, target: Target): { route: Vec2[]; cum: number[]; length: number } {
+  const pts = launchPoints(state)
+  let best = pts[0]
+  let bestD = Infinity
+  for (const p of pts) {
+    const d = dist(p, target.pos)
+    if (d < bestD) {
+      bestD = d
+      best = p
+    }
+  }
+  const mid = { x: (best.x + target.pos.x) / 2, y: (best.y + target.pos.y) / 2 }
+  const offset = 150 * Math.sin(target.pos.x * 0.004 + target.pos.y * 0.005)
+  const route = [best, { x: mid.x, y: mid.y + offset }, target.pos]
+  const cum = cumLengths(route)
+  return { route, cum, length: cum[cum.length - 1] }
+}
+
+/**
+ * Hinda riski: maksimaalne intel-põhine AA tugevus teekonnal +
+ * terminal AA sihtmärgi enda kohal. Hävitatud sihtmärgi risk on 0.
+ */
+export function estimateRisk(state: GameState, target: Target, droneType: DroneType): number {
+  if (target.destroyed) return 0
+  const { route, cum, length } = buildRoute(state, target)
+  let maxZone = 0
+  const steps = Math.min(240, Math.max(10, Math.floor(length / 25)))
+  for (let i = 0; i <= steps; i++) {
+    const p = pointAtRoute(route, cum, (i / steps) * length)
+    for (const t of state.targets) {
+      if (t.destroyed) continue
+      const d = dist(p, { x: t.zone.x, y: t.zone.y })
+      if (d < t.zone.radius) {
+        const known = t.intel.knownAirDefense * t.intel.confidence
+        const strength = known * (1 - d / t.zone.radius)
+        if (strength > maxZone) maxZone = strength
+      }
+    }
+  }
+  const terminal = target.intel.knownAirDefense * target.intel.confidence
+  return Math.min(1, Math.max(0, maxZone + terminal * 0.5))
+}
+
+/** Planeeri missioon: tagasta kaugus, ETA tick'ides ja riskihinnang. */
+export function planMission(
+  state: GameState,
+  target: Target,
+  droneType: DroneType,
+): { distance: number; etaTicks: number; risk: number } {
+  const { length } = buildRoute(state, target)
+  const etaTicks = Math.ceil(length / droneType.speed) // speed = km per tick
+  const risk = estimateRisk(state, target, droneType)
+  return { distance: length, etaTicks, risk }
+}
+
+// ---------------------------------------------------------------------------
+// Missioonid
+// ---------------------------------------------------------------------------
+
+export function launchMission(
+  state: GameState,
+  targetId: string,
+  droneTypeId: string,
+  count: number,
+): { ok: boolean; error?: string; missionId?: string } {
+  const target = state.targets.find((t) => t.id === targetId)
+  if (!target) return { ok: false, error: 'Target not found' }
+  if (target.destroyed) return { ok: false, error: 'Target already destroyed' }
+  const dt = state.droneTypes.find((d) => d.id === droneTypeId)
+  if (!dt) return { ok: false, error: 'Unknown asset type' }
+  const available = state.assets[droneTypeId] ?? 0
+  if (count <= 0) return { ok: false, error: 'Count must be positive' }
+  if (count > available) return { ok: false, error: `Only ${available} in stock` }
+
+  const { route, cum, length } = buildRoute(state, target)
+  if (length > dt.range) {
+    return { ok: false, error: `Out of range (${Math.round(length)} km > ${dt.range} km)` }
+  }
+
+  state.assets[droneTypeId] = available - count
+  const mission: Mission = {
+    id: `m-${state.nextId++}`,
+    side: 'player',
+    targetId,
+    droneTypeId,
+    totalDrones: count,
+    dronesAlive: count,
+    status: 'enroute',
+    route,
+    cumLengths: cum,
+    routeLength: length,
+    distanceFlown: 0,
+    launchedTick: state.tick,
+    resolvedTick: null,
+    attackTicksLeft: ATTACK_DURATION_TICKS,
+    lossChanceAccum: 0,
+    dronesAtTarget: 0,
+    damageDealt: 0,
+  }
+  state.missions.push(mission)
+  addEvent(
+    state,
+    `LAUNCH: ${count}x ${dt.name} → ${target.name} (${Math.round(length)} km, ETA ${Math.ceil(length / dt.speed)} ticks)`,
+  )
+  return { ok: true, missionId: mission.id }
+}
+
+export function abortMission(state: GameState, missionId: string): boolean {
+  const m = state.missions.find((x) => x.id === missionId)
+  if (!m || m.status !== 'enroute' || m.side !== 'player') return false
+  m.status = 'aborted'
+  m.resolvedTick = state.tick
+  addEvent(state, `ABORTED: mission ${m.id} recalled`)
+  return true
+}
+
+function buildEnemyRoute(state: GameState, from: Vec2, to: Vec2): { route: Vec2[]; cum: number[]; length: number } {
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
+  const offset = 120 * Math.sin(from.x * 0.003 + to.y * 0.004)
+  const route = [from, { x: mid.x, y: mid.y + offset }, to]
+  const cum = cumLengths(route)
+  return { route, cum, length: cum[cum.length - 1] }
+}
+
+/** Vaenlane käivitab rünnaku: valib juhusliku linna või operatiivse FOB-i. */
+function launchEnemyAttack(state: GameState): void {
+  const airfields = state.targets.filter((t) => t.kind === 'airfield' && !t.destroyed)
+  if (airfields.length === 0) return // kõik lennuväljad hävitatud – rünnakud lakkavad
+  const cities = state.cities.filter((c) => !c.destroyed)
+  const fobs = state.fobs.filter((f) => !f.destroyed && f.constructionTicks === 0)
+  const targets = [
+    ...cities.map((c) => ({ id: c.id, name: c.name, pos: c.pos })),
+    ...fobs.map((f) => ({ id: f.id, name: f.name, pos: f.pos })),
+  ]
+  if (targets.length === 0) return
+
+  const from = airfields[Math.floor(nextRandom(state.rng) * airfields.length)].pos
+  const tgt = targets[Math.floor(nextRandom(state.rng) * targets.length)]
+  const kind = nextRandom(state.rng) < 0.7 ? state.enemyTypes[0] : state.enemyTypes[1]
+  const count = 1 + Math.floor(nextRandom(state.rng) * 2) // 1-2 assetti
+  const { route, cum, length } = buildEnemyRoute(state, from, tgt.pos)
+
+  const mission: Mission = {
+    id: `e-${state.nextId++}`,
+    side: 'enemy',
+    targetId: tgt.id,
+    droneTypeId: kind.id,
+    totalDrones: count,
+    dronesAlive: count,
+    status: 'enroute',
+    route,
+    cumLengths: cum,
+    routeLength: length,
+    distanceFlown: 0,
+    launchedTick: state.tick,
+    resolvedTick: null,
+    attackTicksLeft: ATTACK_DURATION_TICKS,
+    lossChanceAccum: 0,
+    dronesAtTarget: 0,
+    damageDealt: 0,
+  }
+  state.missions.push(mission)
+  addEvent(state, `ENEMY ATTACK: ${count}x ${kind.name} inbound to ${tgt.name}`)
+  state.nextEnemyAttackTick =
+    state.tick +
+    ENEMY_ATTACK_INTERVAL_MIN +
+    Math.floor(nextRandom(state.rng) * (ENEMY_ATTACK_INTERVAL_MAX - ENEMY_ATTACK_INTERVAL_MIN))
+}
+
+/** Tühista kõik pooleliolevad missioonid, mille sihtmärk on hävitatud. */
+export function cancelMissionsToTarget(
+  state: GameState,
+  targetId: string,
+  exceptMissionId: string | null,
+  targetName: string,
+): void {
+  for (const m of state.missions) {
+    if (m.targetId !== targetId) continue
+    if (m.status !== 'enroute' && m.status !== 'attacking') continue
+    if (exceptMissionId && m.id === exceptMissionId) continue
+    m.status = 'aborted'
+    m.resolvedTick = state.tick
+    if (m.side === 'player') {
+      addEvent(state, `Mission ${m.id} cancelled – target ${targetName} destroyed`)
+    } else {
+      addEvent(state, `ENEMY mission ${m.id} cancelled – ${targetName} destroyed`)
+    }
+  }
+}
+
+export function addEvent(state: GameState, message: string): void {
+  state.events.push({ tick: state.tick, message })
+  if (state.events.length > 200) state.events.splice(0, state.events.length - 200)
+}
+
+// ---------------------------------------------------------------------------
+// FOB ehitamine
+// ---------------------------------------------------------------------------
+
+/**
+ * Ehita FOB okupeeritud alale: peab olema rindejoonest ida pool,
+ * max FOB_MAX_DIST_FROM_FRONT km rindest, min FOB_MIN_SPACING teistest
+ * FOB-idest/linnadest, max MAX_FOBS tükki. FOB-il pole AA-võimekust.
+ */
+export function placeFOB(state: GameState, x: number, y: number): { ok: boolean; error?: string } {
+  if (!state.started) return { ok: false, error: 'Start the campaign first' }
+  const active = state.fobs.filter((f) => !f.destroyed)
+  if (active.length >= MAX_FOBS) return { ok: false, error: `Max ${MAX_FOBS} FOBs active` }
+  const fx = frontX(state.map.front, y, state.frontShift)
+  if (x <= fx) return { ok: false, error: 'FOB must be east of the front line (occupied territory)' }
+  if (x - fx > FOB_MAX_DIST_FROM_FRONT)
+    return { ok: false, error: `Too far forward (max ${FOB_MAX_DIST_FROM_FRONT} km east of the front)` }
+  const pos = { x, y }
+  for (const f of state.fobs) {
+    if (!f.destroyed && dist(f.pos, pos) < FOB_MIN_SPACING)
+      return { ok: false, error: 'Too close to another FOB' }
+  }
+  for (const c of state.cities) {
+    if (!c.destroyed && dist(c.pos, pos) < FOB_MIN_SPACING)
+      return { ok: false, error: 'Too close to a city' }
+  }
+  const fob: FOB = {
+    id: `fob-${state.nextId++}`,
+    name: `FOB ${state.fobs.length + 1}`,
+    pos,
+    hp: FOB_HP,
+    maxHp: FOB_HP,
+    constructionTicks: FOB_BUILD_TICKS,
+    destroyed: false,
+  }
+  state.fobs.push(fob)
+  addEvent(state, `${fob.name} under construction (${Math.round((FOB_BUILD_TICKS * SIM_TICK_MS) / 1000)}s at 1x)`)
+  return { ok: true }
+}
+
+// ---------------------------------------------------------------------------
+// Põhitsükkel
+// ---------------------------------------------------------------------------
+
+export function tick(state: GameState): void {
+  state.tick++
+
+  // --- Passiivne tootmine -------------------------------------------------
+  for (const dt of state.droneTypes) {
+    const totalStock = Object.values(state.assets).reduce((a, b) => a + b, 0)
+    if (totalStock >= ASSET_CAP) break
+    state.production[dt.id] = (state.production[dt.id] ?? 0) + 1
+    if (state.production[dt.id] >= dt.buildTime) {
+      state.production[dt.id] = 0
+      state.assets[dt.id] = (state.assets[dt.id] ?? 0) + 1
+    }
+  }
+
+  // --- Luureandmete lagunemine + sihtmärgi HP isetaastumine ----------------
+  for (const t of state.targets) {
+    if (t.destroyed) continue
+    t.intel.confidence = Math.max(0, t.intel.confidence - INTEL_DECAY_PER_TICK)
+    if (t.hp < t.maxHp) {
+      t.hp = Math.min(t.maxHp, t.hp + t.maxHp * TARGET_REGEN_PER_TICK)
+    }
+  }
+
+  // --- Linnade remont ja AD ehitus -----------------------------------------
+  for (const c of state.cities) {
+    if (c.destroyed) continue
+    if (c.hp < c.maxHp) {
+      const mult = c.repairBoost ? REPAIR_BOOST_MULT : 1
+      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * CITY_REGEN_PER_TICK * mult)
+    }
+    // Remondi meeskond vabaneb automaatselt, kui linn saab terveks
+    if (c.repairBoost && c.hp >= c.maxHp) {
+      c.repairBoost = false
+      addEvent(state, `${c.name}: repairs complete – repair crew freed`)
+    }
+    if (c.adBuilding > 0) {
+      c.adBuilding--
+      if (c.adBuilding === 0) {
+        c.adLevel = Math.min(MAX_AD_LEVEL, c.adLevel + 1)
+        addEvent(state, `${c.name}: AD battery online (level ${c.adLevel})`)
+      }
+    }
+  }
+
+  // --- R&D edenemine (korraga üks uurimus) ----------------------------------
+  if (state.research.active) {
+    state.research.progress++
+    const branch = state.research.active
+    const nextLevel = state.research.levels[branch] + 1
+    const cost = RESEARCH_COST_TICKS[nextLevel] ?? Number.POSITIVE_INFINITY
+    if (state.research.progress >= cost) {
+      state.research.levels[branch] = nextLevel
+      for (const dt of state.droneTypes) {
+        if (branch === 'production') {
+          dt.buildTime = Math.max(20, Math.round(dt.buildTime * (1 - RESEARCH_EFFECT.production)))
+        } else if (branch === 'speed') {
+          dt.speed = dt.speed * (1 + RESEARCH_EFFECT.speed)
+        } else {
+          dt.payload = Math.round(dt.payload * (1 + RESEARCH_EFFECT.payload))
+        }
+      }
+      addEvent(state, `R&D complete: ${branch} level ${nextLevel}`)
+      state.research.active = null
+      state.research.progress = 0
+    }
+  }
+
+  // --- FOB ehitus -----------------------------------------------------------
+  for (const f of state.fobs) {
+    if (f.destroyed || f.constructionTicks <= 0) continue
+    f.constructionTicks--
+    if (f.constructionTicks === 0) {
+      addEvent(state, `${f.name} operational – drones can launch from here`)
+    }
+  }
+
+  // --- Vaenlase eskaleerumine (assetid muutuvad ajas paremaks) --------------
+  const tier = Math.min(ENEMY_TIER_MAX, Math.floor(state.tick / ENEMY_TIER_TICKS))
+  if (tier > state.enemyTier) {
+    state.enemyTier = tier
+    for (const dt of state.enemyTypes) {
+      dt.speed = dt.speed * 1.15
+      dt.payload = Math.round(dt.payload * 1.2)
+    }
+    addEvent(state, `ENEMY ESCALATION (tier ${tier}): enemy assets are faster and hit harder`)
+  }
+
+  // --- Satelliidi ülelend: värskenda luuret ----------------------------------
+  if (state.tick % SATELLITE_INTERVAL === 0) {
+    for (const t of state.targets) {
+      if (t.destroyed) continue
+      t.intel.knownAirDefense = t.airDefense
+      t.intel.confidence = Math.min(1, t.intel.confidence + 0.5)
+      t.intel.lastUpdatedTick = state.tick
+    }
+    addEvent(state, 'SATELLITE PASS: intel refreshed')
+  }
+
+  // --- Vaenlase rünnakute ajakava -------------------------------------------
+  if (state.tick >= state.nextEnemyAttackTick) {
+    launchEnemyAttack(state)
+  }
+
+  // --- Missioonid -------------------------------------------------------------
+  for (const m of state.missions) {
+    if (m.status !== 'enroute' && m.status !== 'attacking') continue
+    const dt = getAssetType(state, m.droneTypeId) ?? state.droneTypes[0]
+
+    if (m.status === 'enroute') {
+      m.distanceFlown += dt.speed // km per tick
+
+      if (m.side === 'player') {
+        // Vaenlase AA atritsioon mööda teekonda (tõelised tsoonid)
+        const pos = pointAtRoute(m.route, m.cumLengths, m.distanceFlown)
+        for (const t of state.targets) {
+          if (t.destroyed || t.zone.strength <= 0) continue
+          const d = dist(pos, { x: t.zone.x, y: t.zone.y })
+          if (d < t.zone.radius) {
+            m.lossChanceAccum += t.zone.strength * (1 - d / t.zone.radius) * AA_ATTRITION_PER_TICK
+          }
+        }
+        while (m.lossChanceAccum >= 1 && m.dronesAlive > 0) {
+          m.lossChanceAccum -= 1
+          m.dronesAlive--
+          addEvent(state, `Mission ${m.id}: drone lost to AA (${m.dronesAlive}/${m.totalDrones} left)`)
+        }
+        if (m.dronesAlive <= 0) {
+          m.status = 'failed'
+          m.resolvedTick = state.tick
+          addEvent(state, `MISSION ${m.id} FAILED: all drones lost en route`)
+          continue
+        }
+      } else {
+        // Vaenlase missioon: mängija linna AD tsoonid püüavad kinni
+        const pos = pointAtRoute(m.route, m.cumLengths, m.distanceFlown)
+        for (const c of state.cities) {
+          if (c.destroyed) continue
+          const zone = cityADZone(c)
+          if (zone.radius <= 0) continue
+          const d = dist(pos, c.pos)
+          if (d < zone.radius) {
+            m.lossChanceAccum +=
+              zone.strength * (1 - d / zone.radius) * AA_ATTRITION_PER_TICK * CITY_AD_ATTRITION_MULT
+          }
+        }
+        while (m.lossChanceAccum >= 1 && m.dronesAlive > 0) {
+          m.lossChanceAccum -= 1
+          m.dronesAlive--
+          addEvent(
+            state,
+            `Enemy drone intercepted by city AD (${m.dronesAlive}/${m.totalDrones} left)`,
+          )
+        }
+        if (m.dronesAlive <= 0) {
+          m.status = 'failed'
+          m.resolvedTick = state.tick
+          addEvent(state, `ENEMY mission ${m.id} destroyed by air defenses`)
+          continue
+        }
+      }
+
+      if (m.distanceFlown >= m.routeLength) {
+        m.status = 'attacking'
+        m.attackTicksLeft = ATTACK_DURATION_TICKS
+        m.dronesAtTarget = m.dronesAlive
+        if (m.side === 'player') {
+          const target = state.targets.find((t) => t.id === m.targetId)
+          addEvent(state, `Mission ${m.id}: ${m.dronesAlive} drones over ${target?.name ?? '?'} – attacking`)
+        } else {
+          const city = state.cities.find((c) => c.id === m.targetId)
+          const fob = state.fobs.find((f) => f.id === m.targetId)
+          addEvent(state, `ENEMY STRIKE INBOUND: ${m.id} reached ${city?.name ?? fob?.name ?? '?'}`)
+        }
+      }
+    } else if (m.status === 'attacking') {
+      m.attackTicksLeft--
+      if (m.attackTicksLeft > 0) continue
+
+      // Terminal: arvuta kahju
+      if (m.side === 'player') {
+        const target = state.targets.find((t) => t.id === m.targetId)
+        if (!target || target.destroyed) {
+          m.status = 'aborted'
+          m.resolvedTick = state.tick
+          continue
+        }
+        const adChance = Math.min(0.95, target.airDefense)
+        let damage = 0
+        let lost = 0
+        for (let i = 0; i < m.dronesAlive; i++) {
+          if (nextRandom(state.rng) < adChance) {
+            lost++
+            continue
+          }
+          damage += dt.payload
+        }
+        m.dronesAlive -= lost
+        m.damageDealt = damage
+        target.hp = Math.max(0, target.hp - damage)
+        if (target.hp <= 0 && !target.destroyed) {
+          target.destroyed = true
+          addEvent(state, `TARGET DESTROYED: ${target.name} (mission ${m.id})`)
+          // Mitte-AA sihtmärgi hävitamine liigutab rindejoont itta
+          const gain = FRONT_GAIN[target.kind] ?? 0
+          if (gain > 0) {
+            state.frontShift = Math.min(FRONT_SHIFT_MAX, state.frontShift + gain)
+            addEvent(state, `Front line advanced east (+${gain} km) – ${target.name} destroyed`)
+          }
+          cancelMissionsToTarget(state, target.id, m.id, target.name)
+        }
+        m.status = damage > 0 ? 'completed' : 'failed'
+        m.resolvedTick = state.tick
+        addEvent(
+          state,
+          `Mission ${m.id} resolved on ${target.name}: ${damage} damage, ${lost} drones lost to terminal AA (target hp ${Math.round(target.hp)}/${target.maxHp})`,
+        )
+      } else {
+        const city = state.cities.find((c) => c.id === m.targetId)
+        const fob = state.fobs.find((f) => f.id === m.targetId)
+        if (city) {
+          if (city.destroyed) {
+            m.status = 'aborted'
+            m.resolvedTick = state.tick
+            continue
+          }
+          const adChance = cityTerminalAD(city)
+          let damage = 0
+          let lost = 0
+          for (let i = 0; i < m.dronesAlive; i++) {
+            if (nextRandom(state.rng) < adChance) {
+              lost++
+              continue
+            }
+            damage += dt.payload
+          }
+          m.dronesAlive -= lost
+          m.damageDealt = damage
+          city.hp = Math.max(0, city.hp - damage)
+          if (city.hp <= 0 && !city.destroyed) {
+            city.destroyed = true
+            state.frontShift = Math.max(FRONT_SHIFT_MIN, state.frontShift - FRONT_LOSS_ON_CITY_LOST)
+            addEvent(state, `Front line pushed back west (-${FRONT_LOSS_ON_CITY_LOST} km) – ${city.name} lost`)
+            cancelMissionsToTarget(state, city.id, m.id, city.name)
+          }
+          m.status = damage > 0 ? 'completed' : 'failed'
+          m.resolvedTick = state.tick
+          addEvent(
+            state,
+            `ENEMY STRIKE on ${city.name}: ${damage} damage, ${lost} intercepted (city hp ${Math.round(city.hp)}/${city.maxHp})`,
+          )
+          if (m.dronesAlive <= 0) {
+            addEvent(state, `ENEMY mission ${m.id} destroyed by air defenses`)
+          }
+        } else if (fob) {
+          if (fob.destroyed) {
+            m.status = 'aborted'
+            m.resolvedTick = state.tick
+            continue
+          }
+          // FOB-il pole AA-võimekust – lihtne maha võtta
+          const damage = m.dronesAlive * dt.payload
+          m.damageDealt = damage
+          m.dronesAlive = 0
+          fob.hp = Math.max(0, fob.hp - damage)
+          if (fob.hp <= 0 && !fob.destroyed) {
+            fob.destroyed = true
+            addEvent(state, `FOB DESTROYED: ${fob.name} (enemy mission ${m.id})`)
+            cancelMissionsToTarget(state, fob.id, m.id, fob.name)
+          }
+          m.status = damage > 0 ? 'completed' : 'failed'
+          m.resolvedTick = state.tick
+          addEvent(
+            state,
+            `ENEMY STRIKE on ${fob.name}: ${damage} damage, no AA resistance (fob hp ${Math.round(fob.hp)}/${fob.maxHp})`,
+          )
+        } else {
+          m.status = 'aborted'
+          m.resolvedTick = state.tick
+        }
+      }
+    }
+  }
+}
+
+/** Formaadi tick'id inimloetavaks mänguajaks (HH:MM:SS). */
+export function gameTimeString(state: GameState): string {
+  const totalSec = Math.floor((state.tick * SIM_TICK_MS) / 1000)
+  const h = Math.floor(totalSec / 3600)
+    .toString()
+    .padStart(2, '0')
+  const m = Math.floor((totalSec % 3600) / 60)
+    .toString()
+    .padStart(2, '0')
+  const s = (totalSec % 60).toString().padStart(2, '0')
+  return `${h}:${m}:${s}`
+}

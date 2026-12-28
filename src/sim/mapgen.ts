@@ -1,0 +1,215 @@
+import { createRng, nextRandom, range, RngState } from './rng'
+import {
+  City,
+  DroneType,
+  FrontLine,
+  GameMap,
+  Target,
+  TargetKind,
+  Vec2,
+  WORLD_H,
+  WORLD_W,
+  frontX,
+} from './types'
+
+const CITY_NAMES = [
+  'Port Veln',
+  'Ostrav',
+  'Kamenka',
+  'Belaya',
+  'Rudny',
+  'Volnsk',
+  'Zarechye',
+  'Miropol',
+  'Dubrova',
+  'Krasny Bor',
+  'Vysokoe',
+  'Zalivnoe',
+]
+
+const TARGET_NAMES: Record<TargetKind, string[]> = {
+  sam: [
+    'SAM Site Alpha',
+    'SAM Site Bravo',
+    'SAM Battery 3',
+    'SAM Site K-2',
+    'SAM Battery 7',
+    'SAM Site Delta',
+    'SAM Battery 12',
+    'SAM Site Echo',
+  ],
+  bridge: ['Bridge 7', 'Bridge 12', 'Rail Bridge 44', 'Bridge 3', 'Bridge 21', 'Bridge 88', 'Rail Bridge 9', 'Bridge 15'],
+  depot: ['Depot Sever', 'Depot 5', 'Fuel Depot 2', 'Ammo Dump 9', 'Depot 17', 'Fuel Depot 31', 'Ammo Dump 4', 'Depot Zapad'],
+  radar: ['Radar K-9', 'Radar Station Alpha', 'Radar K-4', 'Early Warning Radar 2', 'Radar K-11', 'Radar Station Beta', 'EWR Site 5', 'Radar K-7'],
+  command: ['Command Post Delta', 'HQ Vostok', 'Command Post 2', 'Brigade HQ 5', 'Command Post 9', 'HQ Sever', 'Division HQ 3', 'Command Post 14'],
+  airfield: ['Airfield Beta', 'Airfield 17', 'Airfield Gamma', 'Air Base 4', 'Airfield 23', 'Air Base 11', 'Airfield Delta', 'Air Base 8'],
+}
+
+const TARGET_HP: Record<TargetKind, number> = {
+  bridge: 120,
+  depot: 200,
+  radar: 90,
+  command: 240,
+  airfield: 300,
+  sam: 80,
+}
+
+// Simple value noise: gridN x gridN random values, bilinear interpolation
+function valueNoise(rng: RngState, cellsX: number, cellsY: number, gridN: number): number[] {
+  const grid: number[] = []
+  for (let i = 0; i < (gridN + 1) * (gridN + 1); i++) grid.push(nextRandom(rng))
+  const out = new Array<number>(cellsX * cellsY)
+  for (let y = 0; y < cellsY; y++) {
+    for (let x = 0; x < cellsX; x++) {
+      const gx = (x / cellsX) * gridN
+      const gy = (y / cellsY) * gridN
+      const x0 = Math.floor(gx)
+      const y0 = Math.floor(gy)
+      const fx = gx - x0
+      const fy = gy - y0
+      const v00 = grid[y0 * (gridN + 1) + x0]
+      const v10 = grid[y0 * (gridN + 1) + x0 + 1]
+      const v01 = grid[(y0 + 1) * (gridN + 1) + x0]
+      const v11 = grid[(y0 + 1) * (gridN + 1) + x0 + 1]
+      const top = v00 + (v10 - v00) * fx
+      const bottom = v01 + (v11 - v01) * fx
+      out[y * cellsX + x] = top + (bottom - top) * fy
+    }
+  }
+  return out
+}
+
+export function generateWorld(seed: number): { map: GameMap; cities: City[]; targets: Target[] } {
+  const rng = createRng(seed)
+  const cellsX = 192
+  const cellsY = 128
+
+  // Terrain: 3 octaves of value noise
+  const n1 = valueNoise(rng, cellsX, cellsY, 8)
+  const n2 = valueNoise(rng, cellsX, cellsY, 16)
+  const n3 = valueNoise(rng, cellsX, cellsY, 32)
+  const heightmap: number[] = []
+  for (let i = 0; i < cellsX * cellsY; i++) {
+    heightmap.push(Math.min(1, Math.max(0, n1[i] * 0.55 + n2[i] * 0.3 + n3[i] * 0.15)))
+  }
+
+  // Front line: defender holds the west (~20-25%), the larger adversary the east.
+  // frontX stays within [800, 1400] so cities (x <= 600) are always west of it.
+  const front: FrontLine = {
+    baseX: 1100 + range(rng, -100, 100),
+    amplitude: range(rng, 75, 200),
+    frequency: range(rng, 0.0016, 0.0036),
+    phase: range(rng, 0, Math.PI * 2),
+  }
+
+  // International border: east of the front line (the front has advanced
+  // west into defender territory). Offset always positive → border always east.
+  const borderOffset = {
+    base: range(rng, 225, 375),
+    amp: range(rng, 50, 125),
+    freq: range(rng, 0.0016, 0.0036),
+    phase: range(rng, 0, Math.PI * 2),
+  }
+
+  // Player cities (west of the front line, x capped at 600)
+  const cities: City[] = []
+  for (let i = 0; i < 12; i++) {
+    let pos: Vec2 = { x: 0, y: 0 }
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const y = range(rng, 100, WORLD_H - 100)
+      const maxX = Math.min(frontX(front, y) - 200, 600)
+      const x = range(rng, 100, Math.max(150, maxX))
+      pos = { x, y }
+      if (cities.every((c) => Math.hypot(c.pos.x - x, c.pos.y - y) > 225)) break
+    }
+    cities.push({
+      id: `city-${i}`,
+      name: CITY_NAMES[i % CITY_NAMES.length],
+      pos,
+      hp: 100,
+      maxHp: 100,
+      adLevel: 1,
+      adBuilding: 0,
+      repairBoost: false,
+      destroyed: false,
+    })
+  }
+
+  // Enemy targets deep behind the lines (east of the front line)
+  const kinds: TargetKind[] = ['sam', 'bridge', 'depot', 'radar', 'command', 'airfield']
+  const targets: Target[] = []
+  const usedNames = new Set<string>()
+  for (let i = 0; i < 40; i++) {
+    const kind = kinds[i % kinds.length]
+    let pos: Vec2 = { x: 0, y: 0 }
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const y = range(rng, 100, WORLD_H - 100)
+      const minX = frontX(front, y) + 150
+      const x = range(rng, Math.min(minX, WORLD_W - 150), WORLD_W - 100)
+      pos = { x, y }
+      if (targets.every((t) => Math.hypot(t.pos.x - x, t.pos.y - y) > 175)) break
+    }
+    // SAM sites are the path-clearing targets: strong, wide AD zones
+    const airDefense = kind === 'sam' ? range(rng, 0.5, 0.95) : range(rng, 0.15, 0.85)
+    const names = TARGET_NAMES[kind]
+    let name = names[i % names.length]
+    if (usedNames.has(name)) name = `${name} (${i + 1})`
+    usedNames.add(name)
+    const confidence = range(rng, 0.3, 0.8)
+    targets.push({
+      id: `target-${i}`,
+      name,
+      kind,
+      pos,
+      hp: TARGET_HP[kind],
+      maxHp: TARGET_HP[kind],
+      airDefense,
+      zone: {
+        x: pos.x,
+        y: pos.y,
+        radius: kind === 'sam' ? range(rng, 100, 200) : range(rng, 75, 175),
+        strength: airDefense,
+      },
+      destroyed: false,
+      intel: {
+        confidence,
+        lastUpdatedTick: 0,
+        knownAirDefense: Math.min(
+          1,
+          Math.max(0, airDefense + range(rng, -0.25, 0.25) * (1 - confidence)),
+        ),
+      },
+    })
+  }
+
+  const map: GameMap = { seed, cellsX, cellsY, heightmap, front, borderOffset }
+
+  // Garanteeritud rindelähedane paar (~450 km, Shrike'i ulatuses): alati
+  // vähemalt üks sihtmärk, millele ulatub ka lühima ulatusega vahend.
+  const y0 = range(rng, 250, WORLD_H - 250)
+  const fx0 = frontX(front, y0)
+  cities[0].pos = { x: fx0 - 250, y: y0 }
+  targets[0].pos = { x: fx0 + 200, y: y0 }
+  targets[0].zone.x = targets[0].pos.x
+  targets[0].zone.y = targets[0].pos.y
+
+  return { map, cities, targets }
+}
+
+// Player assets available at start (R&D tree adds more later).
+// 1x is deliberately slow: a ~500 km mission takes ~200 s (Shrike) – enough
+// real time to queue many attacks before the first assets arrive, and to keep
+// the picture manageable once enemy attacks are added. Speeds were halved
+// again at user request. Rendering interpolates between ticks for 60 fps.
+export const DRONE_TYPES: DroneType[] = [
+  { id: 'shrike', name: "Kamikaze 'Shrike'", kind: 'drone', speed: 0.25, payload: 40, range: 800, buildTime: 200 },
+  { id: 'hammer', name: "Kamikaze 'Hammer'", kind: 'drone', speed: 0.15, payload: 120, range: 1600, buildTime: 480 },
+  { id: 'lance', name: "Rocket 'Lance'", kind: 'rocket', speed: 0.625, payload: 70, range: 3500, buildTime: 320 },
+]
+
+// Enemy assets (used by the enemy attack scheduler). The adversary is the
+// larger power: their missiles are faster than anything the player has.
+export const ENEMY_TYPES: DroneType[] = [
+  { id: 'geran', name: "Enemy 'Geran'", kind: 'drone', speed: 0.6, payload: 40, range: 3500, buildTime: 0 },
+  { id: 'khinzal', name: "Enemy 'Khinzal' missile", kind: 'rocket', speed: 1.5, payload: 60, range: 3500, buildTime: 0 },
+]

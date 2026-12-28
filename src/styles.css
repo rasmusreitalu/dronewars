@@ -1,0 +1,54 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0b1020;
+}
+
+button {
+  background: #1d2a4a;
+  color: #dfe6f5;
+  border: 1px solid #3a4a7a;
+  padding: 6px 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+button:hover {
+  background: #26365e;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+select,
+input {
+  background: #141b30;
+  color: #dfe6f5;
+  border: 1px solid #3a4a7a;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
+/* Gamepad'i/klaviatuuri fookus */
+[data-focusable]:focus {
+  outline: 2px solid #f0b429;
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: #f0b429;
+}
+
+h3 {
+  font-size: 15px;
+  margin: 12px 0 8px;
+}
