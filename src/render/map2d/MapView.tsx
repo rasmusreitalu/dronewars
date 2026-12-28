@@ -14,6 +14,7 @@ import {
   getAssetType,
   pointAtRoute,
 } from '../../sim'
+import { useI18n } from '../../i18n'
 
 interface Props {
   state: GameState
@@ -241,6 +242,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   const [view, setView] = useState<View>({ ...INITIAL_VIEW })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const { t } = useI18n()
   const dragRef = useRef<{
     x: number
     y: number
@@ -828,10 +830,10 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   return (
     <div className="panel" style={{ padding: 8 }}>
       <div className="panel-header">
-        <MapIcon size={13} /> Tactical map
+        <MapIcon size={13} /> {t('map.title')}
         <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 11 }}>
-          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : 'HOVER FOR COORDS'} · SEED{' '}
-          {state.map.seed}
+          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : t('map.hoverCoords')} ·{' '}
+          {t('map.seed')} {state.map.seed}
         </span>
       </div>
       <canvas
@@ -848,7 +850,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           touchAction: 'none',
           display: 'block',
         }}
-        title="Drag = pan · Wheel = zoom · Double-click = reset view"
+        title={t('map.canvasTitle')}
         onDoubleClick={() => setView({ ...INITIAL_VIEW })}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
@@ -861,12 +863,12 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       />
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
         {[
-          { c: 'var(--blue)', label: 'City' },
-          { c: 'var(--red)', label: 'Enemy target' },
-          { c: '#ff5252', label: 'Front line' },
-          { c: '#dfe6f5', label: 'Border' },
-          { c: '#2e7d32', label: 'Your FOB' },
-          { c: '#8a6d1a', label: 'FOB building' },
+          { c: 'var(--blue)', label: t('map.legend.city') },
+          { c: 'var(--red)', label: t('map.legend.enemyTarget') },
+          { c: '#ff5252', label: t('map.legend.frontLine') },
+          { c: '#dfe6f5', label: t('map.legend.border') },
+          { c: '#2e7d32', label: t('map.legend.yourFob') },
+          { c: '#8a6d1a', label: t('map.legend.fobBuilding') },
         ].map((l) => (
           <span key={l.label} className="micro" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{ display: 'inline-block', width: 8, height: 8, background: l.c }} />
@@ -874,7 +876,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           </span>
         ))}
         <span className="micro" style={{ marginLeft: 'auto', color: 'var(--text-faint)' }}>
-          drag = pan · wheel = zoom · double-click = reset
+          {t('map.hint')}
         </span>
       </div>
     </div>

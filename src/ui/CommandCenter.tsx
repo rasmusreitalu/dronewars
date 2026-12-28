@@ -12,10 +12,11 @@ import {
   Waves,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { GameState, SIM_TICK_MS, TARGET_KIND_LABEL, TargetKind, planMission, routeDistance } from '../sim'
+import { GameState, SIM_TICK_MS, TargetKind, planMission, routeDistance } from '../sim'
 import { GameStore } from '../game/store'
 import { OperationsPanel } from './OperationsPanel'
 import { CityPanel } from './CityPanel'
+import { KIND_LABEL, translateError, useI18n } from '../i18n'
 
 const KIND_ICON: Record<TargetKind, LucideIcon> = {
   bridge: Waves,
@@ -42,6 +43,8 @@ interface Props {
 }
 
 export function CommandCenter({ state, store, selectedTargetId, selectedCityId, onSelectTarget, onShow3D }: Props) {
+  const { t, lang } = useI18n()
+  const kindLabel = (k: TargetKind) => KIND_LABEL[lang][k]
   const [droneTypeId, setDroneTypeId] = useState(state.droneTypes[0].id)
   const [count, setCount] = useState(1)
   const [error, setError] = useState<string | null>(null)
@@ -52,20 +55,20 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
   const [inRangeOnly, setInRangeOnly] = useState(false)
 
   // Kaugus igast sihtmärgist lähimast stardipunktist (ühekordne arvutus render'i kohta)
-  const distances = new Map(state.targets.map((t) => [t.id, routeDistance(state, t)]))
+  const distances = new Map(state.targets.map((t2) => [t2.id, routeDistance(state, t2)]))
   const maxRange = Math.max(...state.droneTypes.map((dt) => dt.range))
-  const kinds = Array.from(new Set(state.targets.map((t) => t.kind)))
+  const kinds = Array.from(new Set(state.targets.map((t2) => t2.kind)))
   const filteredTargets = state.targets
-    .filter((t) => kindFilter === 'all' || t.kind === kindFilter)
-    .filter((t) => search.trim() === '' || t.name.toLowerCase().includes(search.trim().toLowerCase()))
-    .filter((t) => !inRangeOnly || (distances.get(t.id) ?? Infinity) <= maxRange)
+    .filter((t2) => kindFilter === 'all' || t2.kind === kindFilter)
+    .filter((t2) => search.trim() === '' || t2.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((t2) => !inRangeOnly || (distances.get(t2.id) ?? Infinity) <= maxRange)
     .sort((a, b) => {
       if (sortBy === 'distance') return (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0)
       if (sortBy === 'hp') return a.hp / a.maxHp - b.hp / b.maxHp
       return a.name.localeCompare(b.name)
     })
 
-  const target = state.targets.find((t) => t.id === selectedTargetId) ?? null
+  const target = state.targets.find((t2) => t2.id === selectedTargetId) ?? null
   const city = state.cities.find((c) => c.id === selectedCityId) ?? null
 
   // Plan for every asset type against the selected target.
@@ -105,9 +108,9 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
       <div className="panel" style={{ padding: 10, display: 'flex', flexDirection: 'column' }}>
         <div className="panel-header">
-          <Crosshair size={13} /> Enemy targets behind the lines
+          <Crosshair size={13} /> {t('cc.title')}
           <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 10 }}>
-            {filteredTargets.filter((t) => !t.destroyed).length}/{state.targets.length}
+            {filteredTargets.filter((t2) => !t2.destroyed).length}/{state.targets.length}
           </span>
         </div>
         {/* Kind filter chips */}
@@ -122,14 +125,14 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
               color: kindFilter === 'all' ? '#14100a' : 'var(--text-dim)',
             }}
           >
-            All
+            {t('cc.all')}
           </button>
           {kinds.map((k) => (
             <button
               key={k}
               data-focusable
               onClick={() => setKindFilter(kindFilter === k ? 'all' : k)}
-              title={TARGET_KIND_LABEL[k]}
+              title={kindLabel(k)}
               style={{
                 fontSize: 10,
                 padding: '2px 8px',
@@ -141,7 +144,7 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
               }}
             >
               <KindIcon kind={k} color={kindFilter === k ? '#14100a' : 'var(--text-dim)'} />
-              {TARGET_KIND_LABEL[k]}
+              {kindLabel(k)}
             </button>
           ))}
         </div>
@@ -150,7 +153,7 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
           <input
             data-focusable
             type="text"
-            placeholder="Search name…"
+            placeholder={t('cc.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{ flex: 1, minWidth: 0, fontSize: 12, padding: '3px 8px' }}
@@ -160,16 +163,16 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             style={{ fontSize: 11, padding: '3px 4px' }}
-            title="Sort targets"
+            title={t('cc.sortTitle')}
           >
-            <option value="name">A–Z</option>
-            <option value="distance">Distance</option>
-            <option value="hp">HP %</option>
+            <option value="name">{t('cc.sortName')}</option>
+            <option value="distance">{t('cc.sortDistance')}</option>
+            <option value="hp">{t('cc.sortHp')}</option>
           </select>
           <button
             data-focusable
             onClick={() => setInRangeOnly((v) => !v)}
-            title={`Only targets within range of some asset (max ${maxRange} km)`}
+            title={t('cc.inRangeTitle', { max: maxRange })}
             style={{
               fontSize: 10,
               padding: '3px 8px',
@@ -178,26 +181,26 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
               color: inRangeOnly ? '#0a140e' : 'var(--text-dim)',
             }}
           >
-            In range
+            {t('cc.inRange')}
           </button>
         </div>
         <div style={{ overflowY: 'auto', maxHeight: 560 }}>
-          {filteredTargets.map((t) => (
+          {filteredTargets.map((t2) => (
             <div
-              key={t.id}
+              key={t2.id}
               data-focusable
               tabIndex={0}
-              onClick={() => onSelectTarget(t.id)}
+              onClick={() => onSelectTarget(t2.id)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') onSelectTarget(t.id)
+                if (e.key === 'Enter') onSelectTarget(t2.id)
               }}
               style={{
                 padding: '7px 10px',
                 cursor: 'pointer',
-                background: t.id === selectedTargetId ? 'rgba(240, 180, 41, 0.08)' : 'transparent',
-                borderLeft: t.id === selectedTargetId ? '3px solid var(--amber)' : '3px solid transparent',
+                background: t2.id === selectedTargetId ? 'rgba(240, 180, 41, 0.08)' : 'transparent',
+                borderLeft: t2.id === selectedTargetId ? '3px solid var(--amber)' : '3px solid transparent',
                 borderBottom: '1px solid var(--border)',
-                opacity: t.destroyed ? 0.45 : 1,
+                opacity: t2.destroyed ? 0.45 : 1,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
@@ -211,32 +214,37 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                   }}
                 >
                   <KindIcon
-                    kind={t.kind}
+                    kind={t2.kind}
                     color={
-                      t.destroyed
+                      t2.destroyed
                         ? 'var(--text-faint)'
-                        : t.id === selectedTargetId
+                        : t2.id === selectedTargetId
                           ? 'var(--amber)'
                           : 'var(--red)'
                     }
                   />
-                  {t.name}
+                  {t2.name}
                 </strong>
                 <span className="micro" style={{ textAlign: 'right' }}>
-                  {TARGET_KIND_LABEL[t.kind]}
-                  {t.destroyed ? ' – DESTROYED' : ''}
-                  {t.buildTicks > 0 ? ` – BUILDING ${t.buildTicks}` : ''}
+                  {kindLabel(t2.kind)}
+                  {t2.destroyed ? ` ${t('cc.destroyed')}` : ''}
+                  {t2.buildTicks > 0 ? ` ${t('cc.building', { n: t2.buildTicks })}` : ''}
                 </span>
               </div>
               <div className="mono" style={{ fontSize: 11, color: 'var(--text-dim)', margin: '2px 0 4px' }}>
-                HP {Math.round(t.hp)}/{t.maxHp} · {Math.round(distances.get(t.id) ?? 0)} km · AD est{' '}
-                {Math.round(t.intel.knownAirDefense * 100)}% · intel {Math.round(t.intel.confidence * 100)}%
+                {t('cc.rowInfo', {
+                  hp: Math.round(t2.hp),
+                  maxHp: t2.maxHp,
+                  dist: Math.round(distances.get(t2.id) ?? 0),
+                  ad: Math.round(t2.intel.knownAirDefense * 100),
+                  intel: Math.round(t2.intel.confidence * 100),
+                })}
               </div>
               <div className="bar" style={{ height: 4 }}>
                 <div
                   style={{
-                    width: `${(t.hp / t.maxHp) * 100}%`,
-                    background: t.destroyed ? 'var(--text-faint)' : 'var(--red)',
+                    width: `${(t2.hp / t2.maxHp) * 100}%`,
+                    background: t2.destroyed ? 'var(--text-faint)' : 'var(--red)',
                   }}
                 />
               </div>
@@ -251,29 +259,27 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
         ) : (
           <div className="panel">
             <div className="panel-header">
-              <TargetIcon size={13} /> Mission planning
+              <TargetIcon size={13} /> {t('cc.planning')}
             </div>
             {!target ? (
-              <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>
-                Select a target from the list or on the map.
-              </p>
+              <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>{t('cc.selectTarget')}</p>
             ) : (
               <>
                 <p style={{ marginTop: 0, fontSize: 15 }}>
                   <strong>{target.name}</strong>{' '}
-                  <span className="micro">({TARGET_KIND_LABEL[target.kind]})</span>
+                  <span className="micro">({kindLabel(target.kind)})</span>
                 </p>
 
                 {selectable.length === 0 ? (
                   <p style={{ color: 'var(--red)', fontSize: 13 }}>
                     {inRange.length === 0
-                      ? `No asset in range for this target (distance ~${Math.round(minDistance ?? 0)} km).`
-                      : 'All in-range assets are out of stock – wait for production.'}
+                      ? t('cc.noAssetInRange', { d: Math.round(minDistance ?? 0) })
+                      : t('cc.outOfStock')}
                   </p>
                 ) : (
                   <>
                     <label style={{ display: 'block', margin: '8px 0' }}>
-                      <span className="micro">Asset (in range & in stock)</span>
+                      <span className="micro">{t('cc.assetLabel')}</span>
                       <select
                         data-focusable
                         value={droneTypeId}
@@ -286,14 +292,18 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                       >
                         {selectable.map(({ dt }) => (
                           <option key={dt.id} value={dt.id}>
-                            {dt.name} (stock {state.assets[dt.id] ?? 0}, range {dt.range} km)
+                            {t('cc.assetOption', {
+                              name: dt.name,
+                              stock: state.assets[dt.id] ?? 0,
+                              range: dt.range,
+                            })}
                           </option>
                         ))}
                       </select>
                     </label>
 
                     <label style={{ display: 'block', margin: '8px 0' }}>
-                      <span className="micro">Count</span>
+                      <span className="micro">{t('cc.countLabel')}</span>
                       <input
                         data-focusable
                         type="number"
@@ -311,7 +321,7 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                         disabled={available < 1}
                         style={{ fontSize: 11, padding: '4px 10px' }}
                       >
-                        Use all ({available})
+                        {t('cc.useAll', { n: available })}
                       </button>
                       <button
                         data-focusable
@@ -319,22 +329,22 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                         disabled={available < 2}
                         style={{ fontSize: 11, padding: '4px 10px' }}
                       >
-                        Use half
+                        {t('cc.useHalf')}
                       </button>
                     </div>
 
                     {selectedPlan && selectedSelectable && (
                       <div style={{ borderTop: '1px solid var(--border)', paddingTop: 8, marginBottom: 10 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                          <span className="micro">Distance</span>
+                          <span className="micro">{t('cc.distance')}</span>
                           <span className="mono">{Math.round(selectedPlan.distance)} km</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                          <span className="micro">Flight time (1x)</span>
+                          <span className="micro">{t('cc.flightTime')}</span>
                           <span className="mono">~{Math.round((selectedPlan.etaTicks * SIM_TICK_MS) / 1000)} s</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                          <span className="micro">Loss risk en route</span>
+                          <span className="micro">{t('cc.lossRisk')}</span>
                           <span
                             className="mono"
                             style={{ color: selectedPlan.risk > 0.5 ? 'var(--red)' : 'var(--amber)' }}
@@ -343,7 +353,7 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                           </span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                          <span className="micro">Assets in stock · range</span>
+                          <span className="micro">{t('cc.stockRange')}</span>
                           <span className="mono">
                             {available} · {plans.find((p) => p.dt.id === droneTypeId)?.dt.range} km
                           </span>
@@ -353,7 +363,7 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                   </>
                 )}
 
-                {error && <p style={{ color: 'var(--red)', fontSize: 13 }}>{error}</p>}
+                {error && <p style={{ color: 'var(--red)', fontSize: 13 }}>{translateError(error, lang)}</p>}
                 <button
                   data-focusable
                   className="btn-primary"
@@ -361,14 +371,14 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                   disabled={target.destroyed || !selectedSelectable}
                   style={{ width: '100%', justifyContent: 'center', padding: '9px 16px' }}
                 >
-                  <Send size={14} /> Launch mission
+                  <Send size={14} /> {t('cc.launch')}
                 </button>
               </>
             )}
           </div>
         )}
 
-        <h3 style={{ marginTop: 20 }}>Active missions</h3>
+        <h3 style={{ marginTop: 20 }}>{t('cc.activeMissions')}</h3>
         <OperationsPanel state={state} store={store} onShow3D={onShow3D} />
       </div>
     </div>

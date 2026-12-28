@@ -1,23 +1,25 @@
 import { Check, Circle, Target } from 'lucide-react'
 import { GameState } from '../sim'
+import { useI18n } from '../i18n'
 
 // Püsiv objectives-checklist sidebar'is – näitab kampaania edenemist.
 export function ObjectivesPanel({ state }: { state: GameState }) {
+  const { t } = useI18n()
   const items = [
-    { label: 'Launch your first strike', done: state.missions.some((m) => m.side === 'player') },
-    { label: 'Build a forward operating base', done: state.fobs.length > 0 },
+    { label: t('obj.firstStrike'), done: state.missions.some((m) => m.side === 'player') },
+    { label: t('obj.buildFob'), done: state.fobs.length > 0 },
     {
-      label: 'Build an AD battery (level 2+)',
+      label: t('obj.buildAD'),
       done: state.cities.some((c) => c.adLevel >= 2 || c.adBuilding > 0),
     },
-    { label: 'Advance the front line', done: state.frontShift > 0 },
+    { label: t('obj.advanceFront'), done: state.frontShift > 0 },
     {
-      label: 'Complete a research',
+      label: t('obj.research'),
       done: Object.values(state.research.levels).some((l) => l > 0),
     },
     {
-      label: 'Destroy ALL enemy targets (win condition)',
-      done: state.targets.length > 0 && state.targets.every((t) => t.destroyed),
+      label: t('obj.destroyAll'),
+      done: state.targets.length > 0 && state.targets.every((t2) => t2.destroyed),
     },
   ]
   const doneCount = items.filter((i) => i.done).length
@@ -25,7 +27,7 @@ export function ObjectivesPanel({ state }: { state: GameState }) {
   return (
     <div className="panel" style={{ padding: 10, marginBottom: 10 }}>
       <div className="panel-header" style={{ marginBottom: 6 }}>
-        <Target size={13} /> Objectives
+        <Target size={13} /> {t('obj.title')}
         <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 10 }}>
           {doneCount}/{items.length}
         </span>
@@ -51,7 +53,7 @@ export function ObjectivesPanel({ state }: { state: GameState }) {
         </div>
       ))}
       <p className="micro" style={{ margin: '6px 0 0', color: 'var(--text-faint)' }}>
-        Doctrine: AD early → FOBs forward → replace losses immediately
+        {t('obj.doctrine')}
       </p>
     </div>
   )

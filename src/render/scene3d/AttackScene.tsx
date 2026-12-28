@@ -2,7 +2,8 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Crosshair, X } from 'lucide-react'
-import { Mission, TARGET_KIND_LABEL, Target } from '../../sim'
+import { Mission, Target } from '../../sim'
+import { KIND_LABEL, useI18n } from '../../i18n'
 
 interface Props {
   mission: Mission
@@ -243,6 +244,8 @@ function SceneContent({
 }
 
 export function AttackScene({ mission, target, onClose }: Props) {
+  const { t, lang } = useI18n()
+  const kindLabel = KIND_LABEL[lang][target.kind]
   const progressRef = useRef(0)
   const timerRef = useRef<number | null>(null)
   const [phase, setPhase] = useState<'incoming' | 'result'>('incoming')
@@ -286,14 +289,14 @@ export function AttackScene({ mission, target, onClose }: Props) {
         }}
       >
         <Crosshair size={15} />
-        <span className="mono">{mission.id}</span> – strike on <strong>{target.name}</strong>{' '}
-        <span className="micro">({TARGET_KIND_LABEL[target.kind]})</span> –{' '}
+        <span className="mono">{mission.id}</span> – {t('scene.strikeOn')} <strong>{target.name}</strong>{' '}
+        <span className="micro">({kindLabel})</span> –{' '}
         <span className="mono">
           {arrived}/{mission.totalDrones}
         </span>{' '}
-        assets arrived
+        {t('scene.assetsArrived')}
         <button data-focusable onClick={onClose} style={{ marginLeft: 'auto' }}>
-          <X size={14} /> Close (Esc/B)
+          <X size={14} /> {t('scene.close')}
         </button>
       </div>
       <div style={{ flex: 1, position: 'relative' }}>
@@ -319,33 +322,36 @@ export function AttackScene({ mission, target, onClose }: Props) {
             }}
           >
             <div className="panel-header">
-              <Crosshair size={13} /> Strike result – <span className="mono">{mission.id}</span>
+              <Crosshair size={13} /> {t('scene.result')} – <span className="mono">{mission.id}</span>
             </div>
             <div>
-              Target: <strong>{target.name}</strong>{' '}
-              <span className="micro">({TARGET_KIND_LABEL[target.kind]})</span>
+              {t('scene.target')} <strong>{target.name}</strong>{' '}
+              <span className="micro">({kindLabel})</span>
             </div>
             <div className="mono" style={{ margin: '6px 0', fontSize: 13, color: 'var(--text-dim)' }}>
-              launched: {mission.totalDrones} · arrived: {mission.dronesAtTarget} · lost total:{' '}
-              {lostTotal}
+              {t('scene.launchedArrivedLost', {
+                a: mission.totalDrones,
+                b: mission.dronesAtTarget,
+                c: lostTotal,
+              })}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-              <span className="micro">Damage to target</span>
+              <span className="micro">{t('scene.damageToTarget')}</span>
               <strong className="mono" style={{ color: 'var(--amber)' }}>
                 {resolved ? mission.damageDealt : '…'}
               </strong>
             </div>
             {!resolved && (
               <div className="micro" style={{ color: 'var(--text-faint)' }}>
-                (attack still in progress)
+                {t('scene.inProgress')}
               </div>
             )}
             <div style={{ margin: '10px 0 4px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span className="micro">Target HP</span>
+                <span className="micro">{t('scene.targetHp')}</span>
                 <span className="mono" style={{ color: target.destroyed ? 'var(--red)' : 'var(--text)' }}>
                   {Math.round(target.hp)}/{target.maxHp}
-                  {target.destroyed ? ' – DESTROYED' : ''}
+                  {target.destroyed ? ` ${t('scene.destroyed')}` : ''}
                 </span>
               </div>
               <div className="bar" style={{ marginTop: 4, height: 8 }}>
@@ -363,7 +369,7 @@ export function AttackScene({ mission, target, onClose }: Props) {
               onClick={onClose}
               style={{ marginTop: 10, padding: '8px 18px' }}
             >
-              Continue
+              {t('scene.continue')}
             </button>
           </div>
         )}

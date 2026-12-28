@@ -12,7 +12,7 @@ import { OperationsPanel } from './ui/OperationsPanel'
 import { SpeedControls } from './ui/SpeedControls'
 import { AboutPopup } from './ui/AboutPopup'
 import { ResearchPanel } from './ui/ResearchPanel'
-import { DIFFICULTY, FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
+import { FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
 import type { Difficulty } from './sim'
 import {
   AlertTriangle,
@@ -21,6 +21,7 @@ import {
   Crosshair,
   Flag,
   FlaskConical,
+  Globe,
   Info,
   Map as MapIcon,
   Move,
@@ -40,12 +41,14 @@ import { GameOverOverlay } from './ui/GameOverOverlay'
 import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
 import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
+import { translateError, useI18n } from './i18n'
 
 type Tab = 'map' | 'command' | 'rnd' | 'cities'
 
 const SPEEDS = [1, 2, 4, 8]
 
 export default function App() {
+  const { t, lang, setLang } = useI18n()
   const [store, setStore] = useState(() => new GameStore(Math.floor(Math.random() * 1e9)))
   const { state, alpha } = useGameSnapshot(store)
   useGameLoop(store)
@@ -112,7 +115,11 @@ export default function App() {
   const catCount = (list: typeof shortList) => list.reduce((a, dt) => a + stockOf(dt), 0)
   const catTitle = (label: string, list: typeof shortList) =>
     `${label}\n` +
-    list.map((dt) => `${dt.name} · range ${dt.range} km · stock ${stockOf(dt)}`).join('\n')
+    list
+      .map((dt) =>
+        t('nav.stockLine', { name: dt.name, range: dt.range, stock: stockOf(dt) }),
+      )
+      .join('\n')
 
   // About avab popupi ja paneb mängu pausile (kui juba pausis, jääb pausile)
   const openAbout = () => {
@@ -278,9 +285,9 @@ export default function App() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <label
             style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-            title={`Difficulty – enemy aggression. Recruit: grace period ${Math.round(DIFFICULTY.recruit.graceTicks / 10)}s, rarer attacks. Commander: relentless.`}
+            title={t('header.difficultyTitle')}
           >
-            <span className="micro">Difficulty</span>
+            <span className="micro">{t('header.difficulty')}</span>
             <select
               data-focusable
               value={difficulty}
@@ -301,8 +308,8 @@ export default function App() {
             data-focusable
             type="text"
             inputMode="numeric"
-            placeholder="Seed (optional)"
-            title="Map seed – same seed = same map. Enter a number, then New scenario. Empty = random."
+            placeholder={t('header.seedPlaceholder')}
+            title={t('header.seedTitle')}
             value={seedInput}
             disabled={state.started}
             onChange={(e) => setSeedInput(e.target.value)}
@@ -314,16 +321,41 @@ export default function App() {
               className="btn-primary"
               onClick={() => store.startCampaign()}
             >
-              <Play size={14} /> Start campaign
+              <Play size={14} /> {t('header.startCampaign')}
             </button>
           )}
           <button data-focusable onClick={newScenario}>
-            <RotateCcw size={14} /> New scenario
+            <RotateCcw size={14} /> {t('header.newScenario')}
           </button>
           <button data-focusable onClick={openAbout}>
-            <Info size={14} /> About
+            <Info size={14} /> {t('header.about')}
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
+          {/* Keelevalik – header'i paremas nurgas. Valik salvestub localStorage'sse
+              ja URL uueneb (/ET), et eestikeelset linki saaks jagada. */}
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}
+            title={t('header.language')}
+          >
+            <Globe size={14} color="var(--text-dim)" />
+            {(['en', 'et'] as const).map((l) => (
+              <button
+                key={l}
+                data-focusable
+                onClick={() => setLang(l)}
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  padding: '3px 7px',
+                  fontWeight: 700,
+                  background: lang === l ? 'var(--amber)' : 'var(--bg-panel-2)',
+                  color: lang === l ? '#14100a' : 'var(--text-dim)',
+                }}
+              >
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -343,28 +375,28 @@ export default function App() {
           className={`tab ${tab === 'map' ? 'active' : ''}`}
           onClick={() => setTab('map')}
         >
-          <MapIcon size={15} /> Map
+          <MapIcon size={15} /> {t('nav.map')}
         </button>
         <button
           data-focusable
           className={`tab ${tab === 'command' ? 'active' : ''}`}
           onClick={() => setTab('command')}
         >
-          <Crosshair size={15} /> Command Center
+          <Crosshair size={15} /> {t('nav.command')}
         </button>
         <button
           data-focusable
           className={`tab ${tab === 'rnd' ? 'active' : ''}`}
           onClick={() => setTab('rnd')}
         >
-          <FlaskConical size={15} /> R&D
+          <FlaskConical size={15} /> {t('nav.rnd')}
         </button>
         <button
           data-focusable
           className={`tab ${tab === 'cities' ? 'active' : ''}`}
           onClick={() => setTab('cities')}
         >
-          <Building2 size={15} /> Cities
+          <Building2 size={15} /> {t('nav.cities')}
         </button>
         <span
           style={{
@@ -376,17 +408,17 @@ export default function App() {
         >
           <span
             className="micro"
-            title="Front line position – destroy targets to push it east. WIN: destroy ALL enemy targets (every bridge, depot, HQ, airfield, SAM, radar, enemy FOB)"
+            title={t('nav.frontTip')}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Flag size={14} color="var(--amber)" />
             <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
-              FRONT +{state.frontShift} km
+              {t('nav.front')} +{state.frontShift} km
             </span>
           </span>
           <span
             className="micro"
-            title="LOSE: all 12 cities destroyed ends the campaign"
+            title={t('nav.citiesTip')}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Building2 size={14} color={citiesHeld <= 3 ? 'var(--red)' : 'var(--blue)'} />
@@ -394,11 +426,11 @@ export default function App() {
               className="mono"
               style={{ fontSize: 13, color: citiesHeld <= 3 ? 'var(--red)' : 'var(--text)' }}
             >
-              CITIES {citiesHeld}/12
+              {t('nav.citiesLabel')} {citiesHeld}/12
             </span>
           </span>
           <span
-            title={catTitle('Short-range drones (≤1000 km)', shortList)}
+            title={catTitle(t('nav.shortRange'), shortList)}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Send size={15} color="var(--amber)" />
@@ -407,7 +439,7 @@ export default function App() {
             </span>
           </span>
           <span
-            title={catTitle('Long-range drones (>1000 km)', longList)}
+            title={catTitle(t('nav.longRange'), longList)}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Plane size={15} color="var(--amber)" />
@@ -416,7 +448,7 @@ export default function App() {
             </span>
           </span>
           <span
-            title={catTitle('Rockets', rocketList)}
+            title={catTitle(t('nav.rockets'), rocketList)}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Rocket size={15} color="var(--amber)" />
@@ -430,10 +462,7 @@ export default function App() {
       {!state.started && (
         <div className="banner banner-amber">
           <Clock size={15} />
-          <span>
-            Scenario ready – time is frozen. Explore the map and plan your first strikes, then
-            press <strong>Start campaign</strong> in the header.
-          </span>
+          <span>{t('banner.scenarioReady')}</span>
         </div>
       )}
 
@@ -512,17 +541,17 @@ export default function App() {
                       data-focusable
                       onClick={() => setSelectedFobId(null)}
                       style={{ padding: '2px 6px' }}
-                      title="Close"
+                      title={t('sidebar.close')}
                     >
                       <X size={12} />
                     </button>
                   </div>
                   <div style={{ color: '#8fa3c8', fontSize: 12 }}>
                     {selectedFob.destroyed
-                      ? 'DESTROYED'
+                      ? t('sidebar.fobDestroyed')
                       : selectedFob.constructionTicks > 0
-                        ? `Setting up… ${selectedFob.constructionTicks} ticks left`
-                        : 'Operational'}{' '}
+                        ? t('sidebar.fobSettingUp', { n: selectedFob.constructionTicks })
+                        : t('sidebar.fobOperational')}{' '}
                     · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
                   </div>
                   {!selectedFob.destroyed && (
@@ -540,8 +569,8 @@ export default function App() {
                     >
                       <Move size={13} />
                       {relocatingFobId === selectedFob.id
-                        ? 'Click map to place…'
-                        : 'Relocate FOB'}
+                        ? t('sidebar.relocateActive')
+                        : t('sidebar.relocateFob')}
                     </button>
                   )}
                 </div>
@@ -556,20 +585,20 @@ export default function App() {
                 disabled={!state.started || activeFobCount >= fobLimit}
                 title={
                   !state.started
-                    ? 'Start the campaign first'
+                    ? t('sidebar.buildFobTitleStart')
                     : activeFobCount >= fobLimit
-                      ? `FOB limit reached (${activeFobCount}/${fobLimit}) – destroy a FOB to free a slot`
-                      : 'Place a new FOB on occupied territory'
+                      ? t('sidebar.buildFobTitleLimit', { a: activeFobCount, b: fobLimit })
+                      : t('sidebar.buildFobTitleOk')
                 }
                 style={{ marginBottom: 6, width: '100%', justifyContent: 'center' }}
               >
                 {fobMode ? (
                   <>
-                    <X size={14} /> Cancel FOB placement
+                    <X size={14} /> {t('sidebar.cancelFob')}
                   </>
                 ) : (
                   <>
-                    <Plus size={14} /> Build FOB ({activeFobCount}/{fobLimit})
+                    <Plus size={14} /> {t('sidebar.buildFob', { a: activeFobCount, b: fobLimit })}
                   </>
                 )}
               </button>
@@ -578,36 +607,42 @@ export default function App() {
                 activeFobCount < fobLimit &&
                 state.fobs.some((f) => f.destroyed) && (
                   <div style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 6 }}>
-                    FOB lost – slot free ({activeFobCount}/{fobLimit}). Rebuild now to keep
-                    short-range reach; the enemy prioritizes FOBs.
+                    {t('sidebar.fobLost', { a: activeFobCount, b: fobLimit })}
                   </div>
                 )}
               {fobMode && (
                 <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
-                  Click on the map in the green band east of the front line (within 400 km) to
-                  place the FOB.
+                  {t('sidebar.fobPlacementHint')}
                 </div>
               )}
               {relocatingFobId && (
                 <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
-                  Click on the map in the green band to relocate {selectedFob?.name ?? 'FOB'} –
-                  takes {fobBuildSeconds}s at 1x to set up there.
+                  {t('sidebar.relocateHint', {
+                    name: selectedFob?.name ?? 'FOB',
+                    s: fobBuildSeconds,
+                  })}
                 </div>
               )}
               {fobError && (
-                <div style={{ fontSize: 12, color: '#e05252', marginBottom: 6 }}>{fobError}</div>
+                <div style={{ fontSize: 12, color: '#e05252', marginBottom: 6 }}>
+                  {translateError(fobError, lang)}
+                </div>
               )}
               {state.retaliation && (
                 <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldAlert size={15} /> RETALIATION IMMINENT – enemy wave forming against your launch area
+                  <ShieldAlert size={15} /> {t('sidebar.retaliation')}
                 </div>
               )}
               {enemyInbound > 0 && (
                 <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={15} /> {enemyInbound} enemy attack{enemyInbound > 1 ? 's' : ''} inbound
+                  <AlertTriangle size={15} />{' '}
+                  {t('sidebar.enemyInbound', {
+                    n: enemyInbound,
+                    s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
+                  })}
                 </div>
               )}
-              <h3 style={{ margin: '0 0 6px' }}>Active missions</h3>
+              <h3 style={{ margin: '0 0 6px' }}>{t('sidebar.activeMissions')}</h3>
               <OperationsPanel state={state} store={store} onShow3D={(id) => setAttackMissionId(id)} />
             </div>
           </aside>
@@ -657,7 +692,9 @@ export default function App() {
           }}
         >
           {state.gameOver === 'victory' ? <Trophy size={15} /> : <Skull size={15} />}
-          Campaign over – {state.gameOver === 'victory' ? 'victory' : 'defeat'} · New scenario to restart
+          {t('banner.campaignOver', {
+            result: t(state.gameOver === 'victory' ? 'banner.victory' : 'banner.defeat'),
+          })}
         </div>
       )}
 
@@ -684,7 +721,7 @@ export default function App() {
             clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
           }}
         >
-          <Pause size={15} /> PAUSED – simulation frozen (P / Start to resume)
+          <Pause size={15} /> {t('banner.paused')}
         </div>
       )}
 

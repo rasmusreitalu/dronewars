@@ -1,6 +1,7 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { GameState, getAssetType } from '../sim'
 import { GameStore } from '../game/store'
+import { MISSION_STATUS_LABEL, useI18n } from '../i18n'
 
 interface Props {
   state: GameState
@@ -8,15 +9,9 @@ interface Props {
   onShow3D?: (missionId: string) => void
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  enroute: 'en route',
-  attacking: 'attacking',
-  completed: 'completed',
-  failed: 'failed',
-  aborted: 'aborted',
-}
-
 export function OperationsPanel({ state, store, onShow3D }: Props) {
+  const { t, lang } = useI18n()
+  const STATUS_LABEL = MISSION_STATUS_LABEL[lang]
   const active = state.missions.filter((m) => m.status === 'enroute' || m.status === 'attacking')
   const recent = state.missions
     .filter((m) => m.status !== 'enroute' && m.status !== 'attacking')
@@ -24,7 +19,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
     .reverse()
 
   const targetName = (m: { targetId: string }) =>
-    state.targets.find((t) => t.id === m.targetId)?.name ??
+    state.targets.find((t2) => t2.id === m.targetId)?.name ??
     state.cities.find((c) => c.id === m.targetId)?.name ??
     state.fobs.find((f) => f.id === m.targetId)?.name ??
     '?'
@@ -32,7 +27,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
   return (
     <div>
       {active.length === 0 && (
-        <p style={{ color: 'var(--text-faint)', fontSize: 13 }}>No active missions.</p>
+        <p style={{ color: 'var(--text-faint)', fontSize: 13 }}>{t('op.noActive')}</p>
       )}
       {active.map((m) => {
         const dt = getAssetType(state, m.droneTypeId)
@@ -49,7 +44,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
                 style={{ color: isEnemy || m.status === 'attacking' ? 'var(--red)' : 'var(--amber)' }}
               >
                 {isEnemy && <AlertTriangle size={11} style={{ verticalAlign: '-2px' }} />}{' '}
-                {isEnemy ? 'ENEMY · ' : ''}
+                {isEnemy ? t('op.enemy') : ''}
                 {STATUS_LABEL[m.status]}
               </span>
             </div>
@@ -57,7 +52,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
               {dt?.name} → {targetName(m)}
             </div>
             <div className="mono" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-              assets {m.dronesAlive}/{m.totalDrones}
+              {t('op.assets', { a: m.dronesAlive, b: m.totalDrones })}
             </div>
             <div className="bar" style={{ margin: '4px 0' }}>
               <div
@@ -73,7 +68,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
                 onClick={() => store.abort(m.id)}
                 style={{ fontSize: 11, padding: '3px 10px' }}
               >
-                <X size={11} /> Abort
+                <X size={11} /> {t('op.abort')}
               </button>
             )}
           </div>
@@ -81,7 +76,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
       })}
       {recent.length > 0 && (
         <>
-          <h4 style={{ margin: '12px 0 6px' }}>Recent</h4>
+          <h4 style={{ margin: '12px 0 6px' }}>{t('op.recent')}</h4>
           {recent.map((m) => (
             <div
               key={m.id}
@@ -102,7 +97,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
               </span>
               <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {STATUS_LABEL[m.status]}
-                {m.status === 'completed' ? ` · ${m.damageDealt} dmg` : ''}
+                {m.status === 'completed' ? ` ${t('op.dmg', { n: m.damageDealt })}` : ''}
                 {onShow3D && m.side === 'player' && (m.status === 'completed' || m.status === 'failed') && (
                   <button
                     data-focusable
