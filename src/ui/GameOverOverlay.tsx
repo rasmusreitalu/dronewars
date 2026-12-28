@@ -1,6 +1,6 @@
 import { Map as MapIcon, RotateCcw, Skull, Trophy } from 'lucide-react'
 import { GameState, gameTimeString } from '../sim'
-import { useI18n } from '../i18n'
+import { signedKm, useI18n } from '../i18n'
 
 interface Props {
   state: GameState
@@ -22,7 +22,7 @@ export function GameOverOverlay({ state, onNewScenario, onClose }: Props) {
     { label: t('over.stat.gameTime'), value: gameTimeString(state) },
     { label: t('over.stat.targetsDestroyed'), value: `${targetsDestroyed}/${state.targets.length}` },
     { label: t('over.stat.citiesHeld'), value: `${citiesHeld}/${state.cities.length}` },
-    { label: t('over.stat.frontAdvance'), value: `+${state.frontShift} km` },
+    { label: t('over.stat.frontAdvance'), value: `${signedKm(state.frontShift)} km` },
     { label: t('over.stat.missionsLaunched'), value: `${missionsLaunched}` },
     { label: t('over.stat.enemyAttacks'), value: `${enemyAttacks}` },
   ]

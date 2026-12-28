@@ -6,12 +6,15 @@ import { confirmFocus, moveFocus } from './input/FocusManager'
 import { GameAction } from './input/actions'
 import { MapView } from './render/map2d/MapView'
 import { AttackScene } from './render/scene3d/AttackScene'
-import { CommandCenter } from './ui/CommandCenter'
+import { TargetListPanel } from './ui/TargetListPanel'
+import { MissionPanel } from './ui/MissionPanel'
+import { OverlayPanel } from './ui/OverlayPanel'
 import { EventLog } from './ui/EventLog'
 import { OperationsPanel } from './ui/OperationsPanel'
 import { SpeedControls } from './ui/SpeedControls'
 import { AboutPopup } from './ui/AboutPopup'
 import { ResearchPanel } from './ui/ResearchPanel'
+import { CityPanel } from './ui/CityPanel'
 import { FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
 import type { Difficulty } from './sim'
 import {
@@ -23,7 +26,6 @@ import {
   FlaskConical,
   Globe,
   Info,
-  Map as MapIcon,
   Move,
   Pause,
   Plane,
@@ -31,9 +33,11 @@ import {
   Plus,
   RotateCcw,
   Rocket,
+  ScrollText,
   Send,
   ShieldAlert,
   Skull,
+  Target as TargetIcon,
   Trophy,
   X,
 } from 'lucide-react'
@@ -41,9 +45,7 @@ import { GameOverOverlay } from './ui/GameOverOverlay'
 import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
 import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
-import { translateError, useI18n } from './i18n'
-
-type Tab = 'map' | 'command' | 'rnd' | 'cities'
+import { signedKm, translateError, useI18n } from './i18n'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -57,7 +59,13 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>('veteran')
   const [seedInput, setSeedInput] = useState('')
 
-  const [tab, setTab] = useState<Tab>('map')
+  // Map-first: kaart on ALATI mounted (vaateasend/zoom säilivad paneelide
+  // vahetamisel); paneelid on kokkukäivad ja Cities/R&D avanevad overlay'na.
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(true)
+  const [logOpen, setLogOpen] = useState(true)
+  const [overlay, setOverlay] = useState<'cities' | 'rnd' | null>(null)
+
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null)
   const [attackMissionId, setAttackMissionId] = useState<string | null>(null)
@@ -98,7 +106,7 @@ export default function App() {
     ? (state.missions.find((m) => m.id === attackMissionId) ?? null)
     : null
   const attackTarget = attackMission
-    ? (state.targets.find((t) => t.id === attackMission.targetId) ?? null)
+    ? (state.targets.find((t2) => t2.id === attackMission.targetId) ?? null)
     : null
 
   const enemyInbound = state.missions.filter(
@@ -116,9 +124,7 @@ export default function App() {
   const catTitle = (label: string, list: typeof shortList) =>
     `${label}\n` +
     list
-      .map((dt) =>
-        t('nav.stockLine', { name: dt.name, range: dt.range, stock: stockOf(dt) }),
-      )
+      .map((dt) => t('nav.stockLine', { name: dt.name, range: dt.range, stock: stockOf(dt) }))
       .join('\n')
 
   // About avab popupi ja paneb mängu pausile (kui juba pausis, jääb pausile)
@@ -145,6 +151,7 @@ export default function App() {
     setSelectedFobId(null)
     setRelocatingFobId(null)
     setGameOverDismissed(false)
+    setOverlay(null)
     shownMissionsRef.current.clear()
   }
 
@@ -171,8 +178,41 @@ export default function App() {
     }
   }
 
+  // Valiku käitlejad – EI vaheta enam vahekaarti: detailid avanevad paremas
+  // paneelis ja kaart jääb nähtavaks (Dot'i peamine kriitika).
+  const selectTarget = (id: string | null) => {
+    setSelectedTargetId(id)
+    if (id) {
+      setSelectedCityId(null)
+      setSelectedFobId(null)
+      setRightOpen(true)
+    }
+  }
+  const selectCity = (id: string | null) => {
+    setSelectedCityId(id)
+    if (id) {
+      setSelectedTargetId(null)
+      setSelectedFobId(null)
+      setRightOpen(true)
+    }
+  }
+  const selectFob = (id: string | null) => {
+    setSelectedFobId(id)
+    if (id) {
+      setSelectedTargetId(null)
+      setSelectedCityId(null)
+      setRightOpen(true)
+    }
+  }
+
   const selectedFob = selectedFobId
     ? (state.fobs.find((f) => f.id === selectedFobId) ?? null)
+    : null
+  const selectedTarget = selectedTargetId
+    ? (state.targets.find((t2) => t2.id === selectedTargetId) ?? null)
+    : null
+  const selectedCity = selectedCityId
+    ? (state.cities.find((c) => c.id === selectedCityId) ?? null)
     : null
   const activeFobCount = state.fobs.filter((f) => !f.destroyed).length
   const fobLimit = maxFobs(state)
@@ -213,6 +253,10 @@ export default function App() {
             dismissTutorial()
             break
           }
+          if (overlay) {
+            setOverlay(null)
+            break
+          }
           if (aboutOpen) {
             setAboutOpen(false)
             break
@@ -238,7 +282,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay],
   )
 
   useGameInput({ onAction })
@@ -370,33 +414,44 @@ export default function App() {
           background: 'var(--bg-panel)',
         }}
       >
+        {/* Map-first: need nupud lülitavad paneele, mitte ei vaheta lehekülgi */}
         <button
           data-focusable
-          className={`tab ${tab === 'map' ? 'active' : ''}`}
-          onClick={() => setTab('map')}
+          className={`tab ${leftOpen ? 'active' : ''}`}
+          onClick={() => setLeftOpen((v) => !v)}
+          title={t('nav.targets')}
         >
-          <MapIcon size={15} /> {t('nav.map')}
+          <Crosshair size={15} /> {t('nav.targets')}
         </button>
         <button
           data-focusable
-          className={`tab ${tab === 'command' ? 'active' : ''}`}
-          onClick={() => setTab('command')}
+          className={`tab ${rightOpen ? 'active' : ''}`}
+          onClick={() => setRightOpen((v) => !v)}
+          title={t('nav.details')}
         >
-          <Crosshair size={15} /> {t('nav.command')}
+          <TargetIcon size={15} /> {t('nav.details')}
         </button>
         <button
           data-focusable
-          className={`tab ${tab === 'rnd' ? 'active' : ''}`}
-          onClick={() => setTab('rnd')}
+          className={`tab ${overlay === 'cities' ? 'active' : ''}`}
+          onClick={() => setOverlay(overlay === 'cities' ? null : 'cities')}
+        >
+          <Building2 size={15} /> {t('nav.cities')}
+        </button>
+        <button
+          data-focusable
+          className={`tab ${overlay === 'rnd' ? 'active' : ''}`}
+          onClick={() => setOverlay(overlay === 'rnd' ? null : 'rnd')}
         >
           <FlaskConical size={15} /> {t('nav.rnd')}
         </button>
         <button
           data-focusable
-          className={`tab ${tab === 'cities' ? 'active' : ''}`}
-          onClick={() => setTab('cities')}
+          className={`tab ${logOpen ? 'active' : ''}`}
+          onClick={() => setLogOpen((v) => !v)}
+          title={t('nav.log')}
         >
-          <Building2 size={15} /> {t('nav.cities')}
+          <ScrollText size={15} /> {t('nav.log')}
         </button>
         <span
           style={{
@@ -413,7 +468,7 @@ export default function App() {
           >
             <Flag size={14} color="var(--amber)" />
             <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
-              {t('nav.front')} +{state.frontShift} km
+              {t('nav.front')} {signedKm(state.frontShift)} km
             </span>
           </span>
           <span
@@ -466,115 +521,45 @@ export default function App() {
         </div>
       )}
 
-      <main className={tab === 'map' ? 'main-grid with-sidebar' : 'main-grid'}>
-        <div style={{ overflow: 'auto' }}>
-          {tab === 'map' ? (
-            <MapView
-              state={state}
-              alpha={alpha}
-              selectedTargetId={selectedTargetId}
-              selectedCityId={selectedCityId}
-              selectedFobId={selectedFobId}
-              onSelectTarget={(id) => {
-                setSelectedTargetId(id)
-                setSelectedCityId(null)
-                setSelectedFobId(null)
-                setTab('command')
-              }}
-              onSelectCity={(id) => {
-                setSelectedCityId(id)
-                setSelectedTargetId(null)
-                setSelectedFobId(null)
-                setTab('command')
-              }}
-              onSelectFOB={(id) => {
-                setSelectedFobId(id)
-                setSelectedTargetId(null)
-                setSelectedCityId(null)
-              }}
-              fobPlacementMode={fobMode || relocatingFobId !== null}
-              onPlaceFOB={placeFOB}
-            />
-          ) : tab === 'command' ? (
-            <CommandCenter
-              state={state}
-              store={store}
-              selectedTargetId={selectedTargetId}
-              selectedCityId={selectedCityId}
-              onSelectTarget={(id) => {
-                setSelectedTargetId(id)
-                setSelectedCityId(null)
-              }}
-              onShow3D={(id) => setAttackMissionId(id)}
-            />
-          ) : tab === 'rnd' ? (
-            <ResearchPanel state={state} store={store} />
-          ) : (
-            <CitiesPanel
-              state={state}
-              onSelectCity={(id) => {
-                setSelectedCityId(id)
-                setSelectedTargetId(null)
-                setSelectedFobId(null)
-                setTab('command')
-              }}
-            />
+      {(state.retaliation || enemyInbound > 0) && (
+        <div
+          className="banner"
+          style={{
+            background: 'rgba(224, 82, 82, 0.12)',
+            borderColor: 'var(--red)',
+            color: 'var(--red)',
+            gap: 18,
+          }}
+        >
+          {state.retaliation && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+              <ShieldAlert size={15} /> {t('sidebar.retaliation')}
+            </span>
+          )}
+          {enemyInbound > 0 && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+              <AlertTriangle size={15} />{' '}
+              {t('sidebar.enemyInbound', {
+                n: enemyInbound,
+                s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
+              })}
+            </span>
           )}
         </div>
-        {tab === 'map' && (
-          <aside
-          className="sidebar"
-          style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
-        >
-            <div style={{ flex: 1, overflow: 'hidden', minHeight: 200 }}>
-              <EventLog state={state} />
-            </div>
+      )}
+
+      {/* Map-first töölaud: kaart on keskel ja ALATI mounted */}
+      <main className="map-first-grid">
+        {leftOpen && (
+          <aside className="left-panel">
+            <TargetListPanel
+              state={state}
+              selectedTargetId={selectedTargetId}
+              onSelectTarget={selectTarget}
+            />
             <ObjectivesPanel state={state} />
-            <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-              {selectedFob && (
-                <div className="panel" style={{ marginBottom: 6, padding: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 13 }}>
-                      {selectedFob.name}
-                    </strong>
-                    <button
-                      data-focusable
-                      onClick={() => setSelectedFobId(null)}
-                      style={{ padding: '2px 6px' }}
-                      title={t('sidebar.close')}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                  <div style={{ color: '#8fa3c8', fontSize: 12 }}>
-                    {selectedFob.destroyed
-                      ? t('sidebar.fobDestroyed')
-                      : selectedFob.constructionTicks > 0
-                        ? t('sidebar.fobSettingUp', { n: selectedFob.constructionTicks })
-                        : t('sidebar.fobOperational')}{' '}
-                    · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
-                  </div>
-                  {!selectedFob.destroyed && (
-                    <button
-                      data-focusable
-                      onClick={() => {
-                        setRelocatingFobId(selectedFob.id)
-                        setFobMode(false)
-                        setFobError(null)
-                      }}
-                      disabled={
-                        selectedFob.constructionTicks > 0 || relocatingFobId === selectedFob.id
-                      }
-                      style={{ marginTop: 6, fontSize: 12 }}
-                    >
-                      <Move size={13} />
-                      {relocatingFobId === selectedFob.id
-                        ? t('sidebar.relocateActive')
-                        : t('sidebar.relocateFob')}
-                    </button>
-                  )}
-                </div>
-              )}
+            {/* FOB ehituse juhtimine */}
+            <div className="panel" style={{ padding: 10, flexShrink: 0 }}>
               <button
                 data-focusable
                 onClick={() => {
@@ -628,26 +613,121 @@ export default function App() {
                   {translateError(fobError, lang)}
                 </div>
               )}
-              {state.retaliation && (
-                <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldAlert size={15} /> {t('sidebar.retaliation')}
+            </div>
+          </aside>
+        )}
+
+        <section className="center-col">
+          {/* MapView on alati mounted – vaateasend ja zoom säilivad */}
+          <MapView
+            state={state}
+            alpha={alpha}
+            selectedTargetId={selectedTargetId}
+            selectedCityId={selectedCityId}
+            selectedFobId={selectedFobId}
+            onSelectTarget={selectTarget}
+            onSelectCity={selectCity}
+            onSelectFOB={selectFob}
+            fobPlacementMode={fobMode || relocatingFobId !== null}
+            onPlaceFOB={placeFOB}
+          />
+          {logOpen && (
+            <div className="log-strip">
+              <EventLog state={state} />
+            </div>
+          )}
+        </section>
+
+        {rightOpen && (
+          <aside className="right-panel">
+            {selectedFob ? (
+              <div className="panel" style={{ padding: 10, flexShrink: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 13 }}>
+                    {selectedFob.name}
+                  </strong>
+                  <button
+                    data-focusable
+                    onClick={() => setSelectedFobId(null)}
+                    style={{ padding: '2px 6px' }}
+                    title={t('sidebar.close')}
+                  >
+                    <X size={12} />
+                  </button>
                 </div>
-              )}
-              {enemyInbound > 0 && (
-                <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={15} />{' '}
-                  {t('sidebar.enemyInbound', {
-                    n: enemyInbound,
-                    s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
-                  })}
+                <div style={{ color: '#8fa3c8', fontSize: 12 }}>
+                  {selectedFob.destroyed
+                    ? t('sidebar.fobDestroyed')
+                    : selectedFob.constructionTicks > 0
+                      ? t('sidebar.fobSettingUp', { n: selectedFob.constructionTicks })
+                      : t('sidebar.fobOperational')}{' '}
+                  · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
                 </div>
-              )}
+                {!selectedFob.destroyed && (
+                  <button
+                    data-focusable
+                    onClick={() => {
+                      setRelocatingFobId(selectedFob.id)
+                      setFobMode(false)
+                      setFobError(null)
+                    }}
+                    disabled={
+                      selectedFob.constructionTicks > 0 || relocatingFobId === selectedFobId
+                    }
+                    style={{ marginTop: 6, fontSize: 12 }}
+                  >
+                    <Move size={13} />
+                    {relocatingFobId === selectedFob.id
+                      ? t('sidebar.relocateActive')
+                      : t('sidebar.relocateFob')}
+                  </button>
+                )}
+              </div>
+            ) : selectedCity ? (
+              <CityPanel state={state} store={store} city={selectedCity} />
+            ) : (
+              <MissionPanel state={state} store={store} target={selectedTarget} />
+            )}
+            <div style={{ maxHeight: 260, overflowY: 'auto', flexShrink: 0 }}>
               <h3 style={{ margin: '0 0 6px' }}>{t('sidebar.activeMissions')}</h3>
               <OperationsPanel state={state} store={store} onShow3D={(id) => setAttackMissionId(id)} />
             </div>
           </aside>
         )}
       </main>
+
+      {/* Cities / R&D avanevad kaardi peale paneelidena (mitte eraldi lehtedena) */}
+      {overlay === 'cities' && (
+        <OverlayPanel
+          title={
+            <>
+              <Building2 size={14} /> {t('cities.title')}
+            </>
+          }
+          onClose={() => setOverlay(null)}
+        >
+          <CitiesPanel
+            state={state}
+            onSelectCity={(id) => {
+              selectCity(id)
+              setOverlay(null)
+            }}
+          />
+        </OverlayPanel>
+      )}
+      {overlay === 'rnd' && (
+        <OverlayPanel
+          title={
+            <>
+              <FlaskConical size={14} /> {t('rnd.title')}
+            </>
+          }
+          onClose={() => setOverlay(null)}
+          width={780}
+        >
+          <ResearchPanel state={state} store={store} />
+        </OverlayPanel>
+      )}
 
       {tutorialOpen && !state.started && !state.gameOver && (
         <ObjectivesOverlay

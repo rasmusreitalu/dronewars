@@ -828,28 +828,36 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   }
 
   return (
-    <div className="panel" style={{ padding: 8 }}>
-      <div className="panel-header">
+    <div
+      className="panel"
+      style={{ padding: 8, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}
+    >
+      <div className="panel-header" style={{ flexShrink: 0 }}>
         <MapIcon size={13} /> {t('map.title')}
         <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 11 }}>
           {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : t('map.hoverCoords')} ·{' '}
           {t('map.seed')} {state.map.seed}
         </span>
       </div>
-      <canvas
-        ref={canvasRef}
-        width={CANVAS_W}
-        height={CANVAS_H}
-        data-focusable
-        tabIndex={0}
-        style={{
-          width: '100%',
-          maxWidth: CANVAS_W,
-          background: '#0b1020',
-          cursor: fobPlacementMode ? 'crosshair' : dragging ? 'grabbing' : 'grab',
-          touchAction: 'none',
-          display: 'block',
-        }}
+      {/* Canvas mahub alati nii laiusesse kui kõrgusesse (aspect ratio säilib) –
+          1280×720 ekraanil ei lõika alumist serva enam välja */}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <canvas
+          ref={canvasRef}
+          width={CANVAS_W}
+          height={CANVAS_H}
+          data-focusable
+          tabIndex={0}
+          style={{
+            maxWidth: '100%',
+            maxHeight: '100%',
+            width: 'auto',
+            height: 'auto',
+            background: '#0b1020',
+            cursor: fobPlacementMode ? 'crosshair' : dragging ? 'grabbing' : 'grab',
+            touchAction: 'none',
+            display: 'block',
+          }}
         title={t('map.canvasTitle')}
         onDoubleClick={() => setView({ ...INITIAL_VIEW })}
         onWheel={onWheel}
@@ -860,8 +868,9 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           dragRef.current = null
           setDragging(false)
         }}
-      />
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
+        />
+      </div>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8, flexShrink: 0 }}>
         {[
           { c: 'var(--blue)', label: t('map.legend.city') },
           { c: 'var(--red)', label: t('map.legend.enemyTarget') },

@@ -50,6 +50,9 @@ const EN: Record<string, string> = {
 
   // Nav
   'nav.map': 'Map',
+  'nav.targets': 'Targets',
+  'nav.details': 'Details',
+  'nav.log': 'Log',
   'nav.command': 'Command Center',
   'nav.rnd': 'R&D',
   'nav.cities': 'Cities',
@@ -304,6 +307,13 @@ const EN: Record<string, string> = {
   'scene.targetHp': 'Target HP',
   'scene.destroyed': '– DESTROYED',
   'scene.continue': 'Continue',
+
+  // Map-first paneelid
+  'panel.selectHint': 'Select an object on the map or in the list to see its details here.',
+  'err.campaignOver': 'Campaign is over',
+  'err.targetDestroyed': 'Target already destroyed',
+  'err.onlyInStock': 'Only {n} in stock',
+  'err.noAsset': 'No asset in range & in stock for this target',
 }
 
 const ET: Record<string, string> = {
@@ -321,6 +331,9 @@ const ET: Record<string, string> = {
 
   // Nav
   'nav.map': 'Kaart',
+  'nav.targets': 'Objektid',
+  'nav.details': 'Detailid',
+  'nav.log': 'Logi',
   'nav.command': 'Juhatus',
   'nav.rnd': 'R&D',
   'nav.cities': 'Linnad',
@@ -575,6 +588,13 @@ const ET: Record<string, string> = {
   'scene.targetHp': 'Sihtmärgi HP',
   'scene.destroyed': '– HÄVITATUD',
   'scene.continue': 'Jätka',
+
+  // Map-first paneelid
+  'panel.selectHint': 'Vali objekt kaardilt või nimekirjast, et näha selle detaile siin.',
+  'err.campaignOver': 'Kampaania on läbi',
+  'err.targetDestroyed': 'Sihtmärk on juba hävitatud',
+  'err.onlyInStock': 'Laos ainult {n}',
+  'err.noAsset': 'Selle sihtmärgi jaoks pole ulatuses ja laos olevat vahendit',
 }
 
 // --- Sihtmärgi tüüpide ja missiooni olekute sildid ---------------------------
@@ -713,6 +733,11 @@ const EVENT_PATTERNS_ET: EventPattern[] = [
   [/^VICTORY: every enemy target destroyed – the adversary has been driven out$/, () => 'VÕIT: kõik vaenlase objektid hävitatud – vastane on välja aetud'],
   [/^AUTO-PAUSE: no user input for 60 s – simulation frozen$/, () => 'AUTO-PAUS: 60 s ilma kasutaja sisendita – simulatsioon külmutatud'],
 ]
+
+/** Märgiga km väärtus: +150 / −150 (mitte "+-150"). */
+export function signedKm(n: number): string {
+  return n < 0 ? `−${Math.abs(n)}` : `+${n}`
+}
 
 /** Tõlgib engine'i sündmuse sõnumi valitud keelde (EN = originkaalsel kujul). */
 export function translateEvent(message: string, lang: Lang): string {
