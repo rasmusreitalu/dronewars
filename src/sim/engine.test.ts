@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { createRng, nextRandom } from './rng'
 import { generateWorld } from './mapgen'
 import {
+  ENEMY_ATTACK_INTERVAL_MAX,
+  ENEMY_ATTACK_INTERVAL_MIN,
+  FIRST_ENEMY_ATTACK_TICK,
+  FOB_BUILD_TICKS,
+  RETALIATION_DELAY_TICKS,
   abortMission,
   createInitialState,
   estimateRisk,
   launchMission,
+  maxFobs,
   planMission,
   placeFOB,
+  relocateFOB,
   tick,
 } from './engine'
 import { GameState, WORLD_H, borderX, frontX } from './types'
@@ -258,15 +265,17 @@ describe('planMission (planning view)', () => {
 describe('enemy attacks', () => {
   it('first enemy attack comes after the initial delay, not immediately', () => {
     const s = createInitialState(77)
-    for (let i = 0; i < 1700; i++) tick(s) // first attack scheduled at tick 1800
+    for (let i = 0; i < FIRST_ENEMY_ATTACK_TICK - 1; i++) tick(s)
     expect(s.missions.filter((m) => m.side === 'enemy')).toHaveLength(0)
-    let guard = 0
-    while (s.missions.filter((m) => m.side === 'enemy').length === 0 && guard < 5000) {
-      tick(s)
-      guard++
-    }
+    tick(s) // tick FIRST_ENEMY_ATTACK_TICK → esimene rünnak käivitub
     expect(s.missions.some((m) => m.side === 'enemy')).toBe(true)
     expect(s.events.some((e) => e.message.includes('ENEMY ATTACK'))).toBe(true)
+  })
+
+  it('vaenlase rünnakud on 2x sagedasemad (esimene 900, interval 600–1200)', () => {
+    expect(FIRST_ENEMY_ATTACK_TICK).toBe(900)
+    expect(ENEMY_ATTACK_INTERVAL_MIN).toBe(600)
+    expect(ENEMY_ATTACK_INTERVAL_MAX).toBe(1200)
   })
 
   it('enemy strike damages a player city', () => {
@@ -292,16 +301,50 @@ describe('enemy attacks', () => {
     expect(s.events.some((e) => e.message.includes('ENEMY STRIKE'))).toBe(true)
   })
 
-  it('destroying all enemy airfields stops enemy attacks', () => {
+  it('airfieldide hävitamine ei lõpeta sõda – vaenlane ehitab FOB-e ja ründab neilt', () => {
     const s = createInitialState(77)
+    s.started = true
     for (const t of s.targets) {
       if (t.kind === 'airfield') t.destroyed = true
     }
-    s.nextEnemyAttackTick = s.tick // scheduler due now
-    const before = s.missions.length
-    for (let i = 0; i < 5000; i++) tick(s)
-    expect(s.missions.filter((m) => m.side === 'enemy')).toHaveLength(0)
-    expect(s.missions.length).toBe(before)
+    s.nextEnemyFobTick = 0 // FOB-ehitus lubatud kohe
+    for (let i = 0; i < 1500; i++) tick(s)
+    const fob = s.targets.find((t) => t.kind === 'fob')
+    expect(fob).toBeTruthy()
+    expect(fob!.buildTicks).toBe(0) // operatiivne
+    const fx = frontX(s.map.front, fob!.pos.y, s.frontShift)
+    expect(fob!.pos.x).toBeGreaterThan(fx) // rindest ida pool
+    expect(fob!.pos.x - fx).toBeLessThanOrEqual(450) // rinde lähedal (tark paigutus)
+    expect(s.events.some((e) => e.message.includes('ENEMY FOB'))).toBe(true)
+    expect(s.missions.some((m) => m.side === 'enemy')).toBe(true) // rünnakud jätkuvad FOB-ist
+  })
+
+  it('mängija saab vaenlase FOB-i hävitada (rinne liigub edasi)', () => {
+    const s = createInitialState(77)
+    s.started = true
+    for (const t of s.targets) {
+      if (t.kind === 'airfield') t.destroyed = true
+    }
+    s.nextEnemyFobTick = 0
+    for (let i = 0; i < 700; i++) tick(s) // FOB ehitatud (tick 600), veel ehitamisel
+    const fob = s.targets.find((t) => t.kind === 'fob')!
+    expect(fob).toBeTruthy()
+    expect(fob.buildTicks).toBeGreaterThan(0)
+    // lava mängija rünnak FOB-i pihta
+    fob.hp = 1
+    fob.airDefense = 0
+    const lance = s.droneTypes.find((d) => d.id === 'lance')!
+    const res = launchMission(s, fob.id, 'lance', 3)
+    expect(res.ok).toBe(true)
+    const m = s.missions[s.missions.length - 1]
+    const shift0 = s.frontShift
+    m.distanceFlown = m.routeLength
+    m.status = 'attacking'
+    m.attackTicksLeft = 1
+    m.dronesAlive = 3
+    tick(s)
+    expect(fob.destroyed).toBe(true)
+    expect(s.frontShift).toBeGreaterThan(shift0) // FRONT_GAIN.fob = +30 km
   })
 
   it('enemy missions cannot be aborted by the player', () => {
@@ -677,5 +720,150 @@ describe('repair crew vabaneb automaatselt', () => {
     c.repairBoost = true
     for (let i = 0; i < 100; i++) tick(s)
     expect(c.repairBoost).toBe(true) // veel pole täis → crew on veel hõivatud
+  })
+})
+
+describe('FOB relokatsioon', () => {
+  it('FOB-i saab ümber paigutada – sama ehitusaeg ja valideerimine', () => {
+    const s = createInitialState(88)
+    s.started = true
+    // esimene FOB
+    let spot: { x: number; y: number } | null = null
+    for (let y = 200; y < WORLD_H - 200 && !spot; y += 50) {
+      const fx = frontX(s.map.front, y, s.frontShift)
+      const x = fx + 200
+      if (s.cities.every((c) => c.destroyed || Math.hypot(c.pos.x - x, c.pos.y - y) >= 200)) {
+        spot = { x, y }
+      }
+    }
+    expect(placeFOB(s, spot!.x, spot!.y).ok).toBe(true)
+    const fob = s.fobs[0]
+    fob.constructionTicks = 0 // operatiivne
+
+    // vale asukoht: lääne pool rindejoont
+    const fx = frontX(s.map.front, spot!.y, s.frontShift)
+    expect(relocateFOB(s, fob.id, fx - 100, spot!.y).ok).toBe(false)
+
+    // kehtiv uus asukoht (teisel y-l, kaugel linnadest)
+    let spot2: { x: number; y: number } | null = null
+    for (let y = 200; y < WORLD_H - 200 && !spot2; y += 50) {
+      if (Math.abs(y - spot!.y) < 300) continue
+      const fx2 = frontX(s.map.front, y, s.frontShift)
+      const x = fx2 + 200
+      if (s.cities.every((c) => c.destroyed || Math.hypot(c.pos.x - x, c.pos.y - y) >= 200)) {
+        spot2 = { x, y }
+      }
+    }
+    expect(spot2).not.toBeNull()
+    const res = relocateFOB(s, fob.id, spot2!.x, spot2!.y)
+    expect(res.ok).toBe(true)
+    expect(fob.pos.x).toBe(spot2!.x)
+    expect(fob.pos.y).toBe(spot2!.y)
+    expect(fob.constructionTicks).toBe(FOB_BUILD_TICKS) // sama aeg nagu ehitades
+    expect(s.events.some((e) => e.message.includes('relocating'))).toBe(true)
+
+    // ehitamise ajal ei saa uuesti relokeerida
+    expect(relocateFOB(s, fob.id, spot2!.x, spot2!.y).ok).toBe(false)
+
+    // hävitatud FOB-i ei saa relokeerida
+    fob.destroyed = true
+    fob.constructionTicks = 0
+    expect(relocateFOB(s, fob.id, spot2!.x, spot2!.y).ok).toBe(false)
+  })
+})
+
+describe('extra FOB R&D', () => {
+  it('fob haru uurimus avab neljanda FOB koha (pika arendusajaga)', () => {
+    const s = createInitialState(88)
+    s.started = true
+    for (const c of s.cities) c.destroyed = true // et linnade vahemaa ei segaks
+    const place = (yy: number) => placeFOB(s, frontX(s.map.front, yy, s.frontShift) + 100, yy)
+    expect(maxFobs(s)).toBe(3)
+    expect(place(500).ok).toBe(true)
+    expect(place(700).ok).toBe(true)
+    expect(place(900).ok).toBe(true)
+    expect(place(1100).ok).toBe(false) // max 3 täis
+
+    // uurimus: extra FOB slot (3600 tick'i = 6 min 1x kiirusel)
+    s.research.active = 'fob'
+    for (let i = 0; i < 3600; i++) tick(s)
+    expect(s.research.levels.fob).toBe(1)
+    expect(maxFobs(s)).toBe(4)
+    expect(s.events.some((e) => e.message.includes('extra FOB slot'))).toBe(true)
+    expect(place(1100).ok).toBe(true) // nüüd mahub neljas
+  })
+})
+
+describe('vaenlase nutikam AI: FOB prioriteet, lained, kättemaks', () => {
+  // abi: ehita operatiivne FOB (kehtiv asukoht, constructionTicks = 0)
+  function makeOperationalFOB(s: GameState) {
+    s.started = true
+    let spot: { x: number; y: number } | null = null
+    for (let y = 200; y < WORLD_H - 200 && !spot; y += 50) {
+      const fx = frontX(s.map.front, y, s.frontShift)
+      const x = fx + 200
+      if (s.cities.every((c) => c.destroyed || Math.hypot(c.pos.x - x, c.pos.y - y) >= 200)) {
+        spot = { x, y }
+      }
+    }
+    expect(placeFOB(s, spot!.x, spot!.y).ok).toBe(true)
+    s.fobs[0].constructionTicks = 0
+    return s.fobs[0]
+  }
+
+  it('kui linnu pole, ründab vaenlane FOB-i', () => {
+    const s = createInitialState(88)
+    const fob = makeOperationalFOB(s)
+    for (const c of s.cities) c.destroyed = true
+    s.nextEnemyAttackTick = s.tick
+    tick(s)
+    const em = s.missions.filter((m) => m.side === 'enemy')
+    expect(em.length).toBeGreaterThan(0)
+    expect(em.every((m) => m.targetId === fob.id)).toBe(true)
+  })
+
+  it('FOB-id saavad prioriteedi ja rünnakud tulevad vahel lainetena', () => {
+    const s = createInitialState(88)
+    const fob = makeOperationalFOB(s)
+    for (let i = 0; i < 40; i++) {
+      s.nextEnemyAttackTick = s.tick
+      tick(s)
+    }
+    const em = s.missions.filter((m) => m.side === 'enemy')
+    expect(em.length).toBeGreaterThanOrEqual(40) // iga iteratsioon vähemalt 1 missioon
+    expect(em.filter((m) => m.targetId === fob.id).length).toBeGreaterThan(0) // FOB prioriteet
+    expect(s.events.some((e) => e.message.includes('ENEMY ATTACK WAVE'))).toBe(true) // lained
+  })
+
+  it('kättemaks: sihtmärgi hävitamine toob laine rünnaku lähtekoha pihta', () => {
+    const s = createInitialState(66)
+    const lance = s.droneTypes.find((d) => d.id === 'lance')!
+    const target = [...s.targets].sort(
+      (a, b) => planMission(s, a, lance).distance - planMission(s, b, lance).distance,
+    )[0]
+    target.hp = 1
+    target.airDefense = 0
+    const res = launchMission(s, target.id, 'lance', 3)
+    expect(res.ok).toBe(true)
+    const m = s.missions[s.missions.length - 1]
+    const origin = m.route[0]
+    m.distanceFlown = m.routeLength
+    m.status = 'attacking'
+    m.attackTicksLeft = 1
+    m.dronesAlive = 3
+    tick(s)
+    expect(target.destroyed).toBe(true)
+    expect(s.retaliation).not.toBeNull()
+    expect(s.events.some((e) => e.message.includes('ENEMY RETALIATION IMMINENT'))).toBe(true)
+
+    for (let i = 0; i < RETALIATION_DELAY_TICKS; i++) tick(s)
+    expect(s.retaliation).toBeNull()
+    const em = s.missions.filter((m2) => m2.side === 'enemy')
+    expect(em.length).toBeGreaterThanOrEqual(2) // laine, mitte üksik rünnak
+    expect(s.events.some((e) => e.message.includes('ENEMY RETALIATION WAVE'))).toBe(true)
+    // laine sihib lähtekoha lähedale (stardilinna)
+    const tgtCity = s.cities.find((c) => c.id === em[0].targetId)
+    expect(tgtCity).toBeTruthy()
+    expect(Math.hypot(tgtCity!.pos.x - origin.x, tgtCity!.pos.y - origin.y)).toBeLessThan(300)
   })
 })

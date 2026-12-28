@@ -9,7 +9,7 @@ export const WORLD_W = 3000
 export const WORLD_H = 2000
 export const SIM_TICK_MS = 100 // 10 sim-tikki sekundis 1x kiirusel
 
-export type TargetKind = 'bridge' | 'depot' | 'radar' | 'command' | 'airfield' | 'sam'
+export type TargetKind = 'bridge' | 'depot' | 'radar' | 'command' | 'airfield' | 'sam' | 'fob'
 export type MissionStatus = 'enroute' | 'attacking' | 'completed' | 'failed' | 'aborted'
 
 export interface FrontLine {
@@ -46,6 +46,7 @@ export interface Target {
   airDefense: number // true terminal defense 0..1 (player only sees an estimate)
   zone: AirDefenseZone
   destroyed: boolean
+  buildTicks: number // >0 = vaenlase FOB alles ehitamisel (ei saa veel rünnakuid käivitada)
   intel: IntelInfo
 }
 
@@ -119,7 +120,7 @@ export interface GameEvent {
   message: string
 }
 
-export type ResearchBranch = 'production' | 'speed' | 'payload'
+export type ResearchBranch = 'production' | 'speed' | 'payload' | 'fob'
 
 export interface ResearchState {
   levels: Record<ResearchBranch, number> // 0..MAX_RESEARCH_LEVEL
@@ -158,6 +159,8 @@ export interface GameState {
   research: ResearchState
   fobs: FOB[]
   enemyTier: number // vaenlase eskaleerumise tase (ajas kasvab)
+  retaliation: { tick: number; originPos: Vec2 } | null // kättemaksu laine: ajastus + rünnaku lähtekoht
+  nextEnemyFobTick: number // millal vaenlase AI järgmine kord FOB-ehitust kaalub
 }
 
 export const TARGET_KIND_LABEL: Record<TargetKind, string> = {
@@ -167,4 +170,5 @@ export const TARGET_KIND_LABEL: Record<TargetKind, string> = {
   command: 'Command Post',
   airfield: 'Airfield',
   sam: 'SAM Site',
+  fob: 'Enemy FOB',
 }

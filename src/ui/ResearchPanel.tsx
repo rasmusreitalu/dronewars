@@ -5,6 +5,7 @@ import {
   RESEARCH_COST_TICKS,
   ResearchBranch,
   SIM_TICK_MS,
+  maxFobs,
 } from '../sim'
 import { GameStore } from '../game/store'
 
@@ -12,6 +13,7 @@ const BRANCHES: { id: ResearchBranch; name: string; desc: string; icon: string }
   { id: 'production', name: 'Faster production', desc: 'Build time -15% per level', icon: '🏭' },
   { id: 'speed', name: 'Faster flight', desc: 'Asset speed +15% per level', icon: '💨' },
   { id: 'payload', name: 'Bigger payload', desc: 'Damage +20% per level', icon: '💥' },
+  { id: 'fob', name: 'Extra FOB slot', desc: '+1 max FOB (3 → 4) · long research', icon: '🚩' },
 ]
 
 interface Props {
@@ -38,12 +40,13 @@ export function ResearchPanel({ state, store }: Props) {
       </p>
       {error && <p style={{ color: '#e05252', fontSize: 13 }}>{error}</p>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
         {BRANCHES.map((b) => {
           const level = r.levels[b.id]
-          const maxed = level >= MAX_RESEARCH_LEVEL
+          const maxLevel = MAX_RESEARCH_LEVEL[b.id]
+          const maxed = level >= maxLevel
           const nextLevel = level + 1
-          const cost = RESEARCH_COST_TICKS[nextLevel] ?? 0
+          const cost = RESEARCH_COST_TICKS[b.id][nextLevel] ?? 0
           const isActive = r.active === b.id
           const progress = isActive && cost > 0 ? Math.min(1, r.progress / cost) : 0
           return (
@@ -52,13 +55,13 @@ export function ResearchPanel({ state, store }: Props) {
               <strong>{b.name}</strong>
               <div style={{ fontSize: 12, color: '#8fa3c8', margin: '4px 0 8px' }}>{b.desc}</div>
               <div style={{ fontSize: 13 }}>
-                Level {level}/{MAX_RESEARCH_LEVEL}
+                Level {level}/{maxLevel}
               </div>
               <div style={{ height: 6, background: '#1a2138', margin: '4px 0 8px' }}>
                 <div
                   style={{
                     height: 6,
-                    width: `${(level / MAX_RESEARCH_LEVEL) * 100}%`,
+                    width: `${(level / maxLevel) * 100}%`,
                     background: '#5aa9e6',
                   }}
                 />
@@ -100,9 +103,10 @@ export function ResearchPanel({ state, store }: Props) {
 
       <h4 style={{ marginTop: 24 }}>Forward operating bases</h4>
       <p style={{ fontSize: 13, color: '#8fa3c8' }}>
-        FOBs active: {state.fobs.filter((f) => !f.destroyed).length} – build them from the Map tab
-        ('Build FOB' button) on occupied territory east of the front line. They shorten strike
-        routes, but have no air defense and can be destroyed easily.
+        FOBs active: {state.fobs.filter((f) => !f.destroyed).length} / {maxFobs(state)} – build them
+        from the Map tab ('Build FOB' button) on occupied territory east of the front line, or
+        select an existing FOB on the map to relocate it. They shorten strike routes, but have no
+        air defense and can be destroyed easily.
       </p>
     </div>
   )

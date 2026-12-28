@@ -209,4 +209,23 @@ describe('GameStore repair crew & auto-pause', () => {
     store.advance(100)
     expect(store.getSnapshot().state.paused).toBe(false)
   })
+
+  it("relocateFOB töötab läbi store (kehtiv asukoht, ehitusaeg)", () => {
+    const store = new GameStore(88)
+    store.startCampaign()
+    const s = store.getSnapshot().state
+    let spot: { x: number; y: number } | null = null
+    for (let y = 200; y < 1800 && !spot; y += 50) {
+      const fx = frontX(s.map.front, y, s.frontShift)
+      const x = fx + 200
+      if (s.cities.every((c) => Math.hypot(c.pos.x - x, c.pos.y - y) >= 200)) spot = { x, y }
+    }
+    expect(store.buildFOB(spot!.x, spot!.y).ok).toBe(true)
+    const fob = s.fobs[0]
+    fob.constructionTicks = 0 // operatiivne
+
+    expect(store.relocateFOB(fob.id, 100, 100).ok).toBe(false) // lääne pool rindejoont
+    expect(store.relocateFOB(fob.id, spot!.x, spot!.y).ok).toBe(true) // enda vahemaa ei loe
+    expect(fob.constructionTicks).toBeGreaterThan(0) // läheb uuesti "ehitusse"
+  })
 })

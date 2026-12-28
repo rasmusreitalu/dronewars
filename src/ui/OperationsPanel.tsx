@@ -31,6 +31,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
         const targetName =
           state.targets.find((t) => t.id === m.targetId)?.name ??
           state.cities.find((c) => c.id === m.targetId)?.name ??
+          state.fobs.find((f) => f.id === m.targetId)?.name ??
           '?'
         const dt = getAssetType(state, m.droneTypeId)
         const progress = m.status === 'attacking' ? 1 : Math.min(1, m.distanceFlown / m.routeLength)
@@ -83,6 +84,7 @@ export function OperationsPanel({ state, store, onShow3D }: Props) {
                 {m.id} →{' '}
                 {state.targets.find((t) => t.id === m.targetId)?.name ??
                   state.cities.find((c) => c.id === m.targetId)?.name ??
+                  state.fobs.find((f) => f.id === m.targetId)?.name ??
                   '?'}
               </span>
               <span>

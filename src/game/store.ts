@@ -11,6 +11,7 @@ import {
   createInitialState,
   launchMission,
   placeFOB,
+  relocateFOB as relocateFOBEngine,
   tick,
 } from '../sim'
 
@@ -156,7 +157,7 @@ export class GameStore {
   startResearch(branch: ResearchBranch): { ok: boolean; error?: string } {
     const r = this.state.research
     if (r.active) return { ok: false, error: 'Research already in progress' }
-    if (r.levels[branch] >= MAX_RESEARCH_LEVEL) return { ok: false, error: 'Already at max level' }
+    if (r.levels[branch] >= MAX_RESEARCH_LEVEL[branch]) return { ok: false, error: 'Already at max level' }
     r.active = branch
     r.progress = 0
     this.emit()
@@ -166,6 +167,13 @@ export class GameStore {
   // FOB ehitamine okupeeritud alale (valideerimine engine'is)
   buildFOB(x: number, y: number): { ok: boolean; error?: string } {
     const res = placeFOB(this.state, x, y)
+    this.emit()
+    return res
+  }
+
+  // Olemasoleva FOB ümberpaigutamine (võtab sama aja kui ehitamine)
+  relocateFOB(fobId: string, x: number, y: number): { ok: boolean; error?: string } {
+    const res = relocateFOBEngine(this.state, fobId, x, y)
     this.emit()
     return res
   }

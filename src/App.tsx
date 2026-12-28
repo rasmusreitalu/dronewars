@@ -12,6 +12,7 @@ import { OperationsPanel } from './ui/OperationsPanel'
 import { SpeedControls } from './ui/SpeedControls'
 import { AboutPopup } from './ui/AboutPopup'
 import { ResearchPanel } from './ui/ResearchPanel'
+import { FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
 
 type Tab = 'map' | 'command' | 'rnd'
 
@@ -29,6 +30,8 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [fobMode, setFobMode] = useState(false)
   const [fobError, setFobError] = useState<string | null>(null)
+  const [selectedFobId, setSelectedFobId] = useState<string | null>(null)
+  const [relocatingFobId, setRelocatingFobId] = useState<string | null>(null)
   const shownMissionsRef = useRef<Set<string>>(new Set())
 
   // Ava 3D vaade automaatselt, kui missioon jõuab rünnakufaasi
@@ -61,14 +64,16 @@ export default function App() {
   ).length
 
   // Reaalajas assetite seis kategooriate kaupa – uueneb, kui toodetakse juurde
-  // või missioonidega ära kulutatakse (App renderdub iga snapshot'i pealt uuesti)
-  const assetCats = { short: 0, long: 0, rocket: 0 }
-  for (const dt of state.droneTypes) {
-    const n = state.assets[dt.id] ?? 0
-    if (dt.kind === 'rocket') assetCats.rocket += n
-    else if (dt.range <= 1000) assetCats.short += n
-    else assetCats.long += n
-  }
+  // või missioonidega ära kulutatakse (App renderdub iga snapshot'i pealt uuesti).
+  // Nav-ribas on ikoonid; hover-tooltip (title) ütleb, mis kategooria sees on.
+  const shortList = state.droneTypes.filter((dt) => dt.kind !== 'rocket' && dt.range <= 1000)
+  const longList = state.droneTypes.filter((dt) => dt.kind !== 'rocket' && dt.range > 1000)
+  const rocketList = state.droneTypes.filter((dt) => dt.kind === 'rocket')
+  const stockOf = (dt: { id: string }) => state.assets[dt.id] ?? 0
+  const catCount = (list: typeof shortList) => list.reduce((a, dt) => a + stockOf(dt), 0)
+  const catTitle = (label: string, list: typeof shortList) =>
+    `${label}\n` +
+    list.map((dt) => `${dt.name} · range ${dt.range} km · stock ${stockOf(dt)}`).join('\n')
 
   // About avab popupi ja paneb mängu pausile (kui juba pausis, jääb pausile)
   const openAbout = () => {
@@ -86,11 +91,25 @@ export default function App() {
     setAboutOpen(false)
     setFobMode(false)
     setFobError(null)
+    setSelectedFobId(null)
+    setRelocatingFobId(null)
     shownMissionsRef.current.clear()
   }
 
-  // FOB placement: kaardil klikk → store.buildFOB; vea korral jääb režiim aktiivseks
+  // FOB kaardil-klikk: relokatsioonirežiimis olemasoleva FOB-i liigutamine,
+  // muidu uue FOB ehitamine. Vea korral jääb režiim aktiivseks.
   const placeFOB = (x: number, y: number) => {
+    if (relocatingFobId) {
+      const res = store.relocateFOB(relocatingFobId, x, y)
+      if (res.ok) {
+        setRelocatingFobId(null)
+        setSelectedFobId(null)
+        setFobError(null)
+      } else {
+        setFobError(res.error ?? 'Error')
+      }
+      return
+    }
     const res = store.buildFOB(x, y)
     if (res.ok) {
       setFobMode(false)
@@ -99,6 +118,13 @@ export default function App() {
       setFobError(res.error ?? 'Error')
     }
   }
+
+  const selectedFob = selectedFobId
+    ? (state.fobs.find((f) => f.id === selectedFobId) ?? null)
+    : null
+  const activeFobCount = state.fobs.filter((f) => !f.destroyed).length
+  const fobLimit = maxFobs(state)
+  const fobBuildSeconds = Math.round((FOB_BUILD_TICKS * SIM_TICK_MS) / 1000)
 
   const onAction = useCallback(
     (action: GameAction) => {
@@ -235,11 +261,24 @@ export default function App() {
         >
           R&D
         </button>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: '#8fa3c8' }}>
-          Assets in stock · short-range drones:{' '}
-          <strong style={{ color: '#dfe6f5' }}>{assetCats.short}</strong> · long-range drones:{' '}
-          <strong style={{ color: '#dfe6f5' }}>{assetCats.long}</strong> · rockets:{' '}
-          <strong style={{ color: '#dfe6f5' }}>{assetCats.rocket}</strong>
+        <span
+          style={{
+            marginLeft: 'auto',
+            fontSize: 16,
+            display: 'flex',
+            gap: 18,
+            alignItems: 'center',
+          }}
+        >
+          <span title={catTitle('Short-range drones (≤1000 km)', shortList)} style={{ cursor: 'help' }}>
+            🚁 <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(shortList)}</strong>
+          </span>
+          <span title={catTitle('Long-range drones (>1000 km)', longList)} style={{ cursor: 'help' }}>
+            🛩️ <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(longList)}</strong>
+          </span>
+          <span title={catTitle('Rockets', rocketList)} style={{ cursor: 'help' }}>
+            🚀 <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(rocketList)}</strong>
+          </span>
         </span>
       </nav>
 
@@ -275,17 +314,25 @@ export default function App() {
               alpha={alpha}
               selectedTargetId={selectedTargetId}
               selectedCityId={selectedCityId}
+              selectedFobId={selectedFobId}
               onSelectTarget={(id) => {
                 setSelectedTargetId(id)
                 setSelectedCityId(null)
+                setSelectedFobId(null)
                 setTab('command')
               }}
               onSelectCity={(id) => {
                 setSelectedCityId(id)
                 setSelectedTargetId(null)
+                setSelectedFobId(null)
                 setTab('command')
               }}
-              fobPlacementMode={fobMode}
+              onSelectFOB={(id) => {
+                setSelectedFobId(id)
+                setSelectedTargetId(null)
+                setSelectedCityId(null)
+              }}
+              fobPlacementMode={fobMode || relocatingFobId !== null}
               onPlaceFOB={placeFOB}
             />
           ) : tab === 'command' ? (
@@ -310,15 +357,76 @@ export default function App() {
               <EventLog state={state} />
             </div>
             <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+              {selectedFob && (
+                <div
+                  style={{
+                    border: '1px solid #2a3350',
+                    padding: 8,
+                    marginBottom: 6,
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <strong>{selectedFob.name}</strong>
+                    <button
+                      data-focusable
+                      onClick={() => setSelectedFobId(null)}
+                      style={{ fontSize: 11 }}
+                    >
+                      ✖
+                    </button>
+                  </div>
+                  <div style={{ color: '#8fa3c8', fontSize: 12 }}>
+                    {selectedFob.destroyed
+                      ? 'DESTROYED'
+                      : selectedFob.constructionTicks > 0
+                        ? `Setting up… ${selectedFob.constructionTicks} ticks left`
+                        : 'Operational'}{' '}
+                    · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
+                  </div>
+                  {!selectedFob.destroyed && (
+                    <button
+                      data-focusable
+                      onClick={() => {
+                        setRelocatingFobId(selectedFob.id)
+                        setFobMode(false)
+                        setFobError(null)
+                      }}
+                      disabled={
+                        selectedFob.constructionTicks > 0 || relocatingFobId === selectedFob.id
+                      }
+                      style={{ marginTop: 6, fontSize: 12 }}
+                    >
+                      {relocatingFobId === selectedFob.id
+                        ? '📍 Click map to place…'
+                        : '📍 Relocate FOB'}
+                    </button>
+                  )}
+                </div>
+              )}
               <button
                 data-focusable
                 onClick={() => {
                   setFobMode((m) => !m)
+                  setRelocatingFobId(null)
                   setFobError(null)
                 }}
-                style={{ marginBottom: 6, width: '100%', fontSize: 13 }}
+                disabled={!state.started || activeFobCount >= fobLimit}
+                title={
+                  !state.started
+                    ? 'Start the campaign first'
+                    : activeFobCount >= fobLimit
+                      ? `FOB limit reached (${activeFobCount}/${fobLimit}) – destroy a FOB to free a slot`
+                      : 'Place a new FOB on occupied territory'
+                }
+                style={{
+                  marginBottom: 6,
+                  width: '100%',
+                  fontSize: 13,
+                  opacity: !state.started || activeFobCount >= fobLimit ? 0.45 : 1,
+                }}
               >
-                {fobMode ? '✖ Cancel FOB placement' : '➕ Build FOB (max 3)'}
+                {fobMode ? '✖ Cancel FOB placement' : `➕ Build FOB (${activeFobCount}/${fobLimit})`}
               </button>
               {fobMode && (
                 <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
@@ -326,8 +434,19 @@ export default function App() {
                   place the FOB.
                 </div>
               )}
+              {relocatingFobId && (
+                <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
+                  Click on the map in the green band to relocate {selectedFob?.name ?? 'FOB'} –
+                  takes {fobBuildSeconds}s at 1x to set up there.
+                </div>
+              )}
               {fobError && (
                 <div style={{ fontSize: 12, color: '#e05252', marginBottom: 6 }}>{fobError}</div>
+              )}
+              {state.retaliation && (
+                <div style={{ color: '#ff5252', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>
+                  ⚠ RETALIATION IMMINENT – enemy wave forming against your launch area
+                </div>
               )}
               {enemyInbound > 0 && (
                 <div style={{ color: '#ff5252', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>

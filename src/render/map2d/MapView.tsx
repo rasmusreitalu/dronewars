@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   City,
+  FOB,
   FOB_MAX_DIST_FROM_FRONT,
   GameState,
   Target,
@@ -18,8 +19,10 @@ interface Props {
   alpha: number // 0..1 interpolatsioon järgmise tick'ini (sujuv 60 fps liikumine)
   selectedTargetId: string | null
   selectedCityId: string | null
+  selectedFobId: string | null
   onSelectTarget: (id: string) => void
   onSelectCity: (id: string) => void
+  onSelectFOB: (id: string) => void
   fobPlacementMode: boolean
   onPlaceFOB: (x: number, y: number) => void
 }
@@ -145,10 +148,21 @@ function drawTargetIcon(
       ctx.fillRect(-8, -2, 16, 4)
       ctx.restore()
       break
+    case 'fob': // vaenlase FOB: ruut + lipp
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(x - 6, y - 4, 12, 10)
+      ctx.beginPath()
+      ctx.moveTo(x - 6, y - 4)
+      ctx.lineTo(x - 6, y - 11)
+      ctx.lineTo(x + 1, y - 8)
+      ctx.lineTo(x - 6, y - 5)
+      ctx.closePath()
+      ctx.fill()
+      break
   }
 }
 
-export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSelectTarget, onSelectCity, fobPlacementMode, onPlaceFOB }: Props) {
+export function MapView({ state, alpha, selectedTargetId, selectedCityId, selectedFobId, onSelectTarget, onSelectCity, onSelectFOB, fobPlacementMode, onPlaceFOB }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
   const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 })
@@ -520,6 +534,13 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
         ctx.fillStyle = '#e05252'
         ctx.fillRect(p.x - 20, p.y + 9, 40 * (f.hp / f.maxHp), 3)
       }
+      if (f.id === selectedFobId) {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2)
+        ctx.strokeStyle = '#f0b429'
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
     })
 
     // Targets with distinct icons per kind (alternating label offset)
@@ -540,7 +561,11 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
       }
       ctx.fillStyle = t.destroyed ? '#777' : '#ffb3b3'
       ctx.font = '11px sans-serif'
-      ctx.fillText(t.name, p.x + 11, idx % 2 === 0 ? p.y + 4 : p.y - 10)
+      ctx.fillText(
+        t.name + (t.buildTicks > 0 ? ` (${t.buildTicks})` : ''),
+        p.x + 11,
+        idx % 2 === 0 ? p.y + 4 : p.y - 10,
+      )
       if (selected) {
         ctx.beginPath()
         ctx.arc(p.x, p.y, 13, 0, Math.PI * 2)
@@ -589,7 +614,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
     ctx.fill()
     ctx.font = 'bold 11px sans-serif'
     ctx.fillText('N', nx - 4, ny + 20)
-  }, [state, alpha, view, selectedTargetId, selectedCityId, fobPlacementMode, worldToScreen])
+  }, [state, alpha, view, selectedTargetId, selectedCityId, selectedFobId, fobPlacementMode, worldToScreen])
 
   // Zoom: center-anchored, clamped so you can never zoom out past the full map
   const onWheel = (e: React.WheelEvent) => {
@@ -647,6 +672,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
       }
       let bestTarget: Target | null = null
       let bestCity: City | null = null
+      let bestFob: FOB | null = null
       let bestD = 16
       for (const t of state.targets) {
         const p = worldToScreen(t.pos.x, t.pos.y)
@@ -655,6 +681,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
           bestD = dd
           bestTarget = t
           bestCity = null
+          bestFob = null
         }
       }
       for (const c of state.cities) {
@@ -664,10 +691,22 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, onSele
           bestD = dd
           bestCity = c
           bestTarget = null
+          bestFob = null
+        }
+      }
+      for (const f of state.fobs) {
+        const p = worldToScreen(f.pos.x, f.pos.y)
+        const dd = Math.hypot(p.x - cx, p.y - cy)
+        if (dd < bestD) {
+          bestD = dd
+          bestFob = f
+          bestTarget = null
+          bestCity = null
         }
       }
       if (bestTarget) onSelectTarget(bestTarget.id)
       else if (bestCity) onSelectCity(bestCity.id)
+      else if (bestFob) onSelectFOB(bestFob.id)
     }
   }
 

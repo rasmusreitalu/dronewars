@@ -43,6 +43,7 @@ const TARGET_NAMES: Record<TargetKind, string[]> = {
   radar: ['Radar K-9', 'Radar Station Alpha', 'Radar K-4', 'Early Warning Radar 2', 'Radar K-11', 'Radar Station Beta', 'EWR Site 5', 'Radar K-7'],
   command: ['Command Post Delta', 'HQ Vostok', 'Command Post 2', 'Brigade HQ 5', 'Command Post 9', 'HQ Sever', 'Division HQ 3', 'Command Post 14'],
   airfield: ['Airfield Beta', 'Airfield 17', 'Airfield Gamma', 'Air Base 4', 'Airfield 23', 'Air Base 11', 'Airfield Delta', 'Air Base 8'],
+  fob: ['Enemy FOB Alpha', 'Enemy FOB Bravo', 'Enemy FOB Charlie'],
 }
 
 const TARGET_HP: Record<TargetKind, number> = {
@@ -52,6 +53,7 @@ const TARGET_HP: Record<TargetKind, number> = {
   command: 240,
   airfield: 300,
   sam: 80,
+  fob: 150,
 }
 
 // Simple value noise: gridN x gridN random values, bilinear interpolation
@@ -171,6 +173,7 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
         strength: airDefense,
       },
       destroyed: false,
+      buildTicks: 0,
       intel: {
         confidence,
         lastUpdatedTick: 0,
