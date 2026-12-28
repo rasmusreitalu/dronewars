@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Shield, Wrench } from 'lucide-react'
 import {
   City,
   GameState,
@@ -32,35 +33,60 @@ export function CityPanel({ state, store, city }: Props) {
     setError(res.ok ? null : (res.error ?? 'Error'))
   }
 
-  return (
-    <div style={{ border: '1px solid #2a3350', padding: 12 }}>
-      <h3 style={{ marginTop: 0 }}>City: {city.name}</h3>
-      <p style={{ margin: '4px 0', color: city.destroyed ? '#e05252' : damaged ? '#e0a052' : '#9ecfff' }}>
-        Status: {city.destroyed ? 'DESTROYED' : damaged ? 'Damaged' : 'Operational'}
-      </p>
+  const status = city.destroyed ? 'DESTROYED' : damaged ? 'DAMAGED' : 'OPERATIONAL'
+  const statusColor = city.destroyed ? 'var(--red)' : damaged ? 'var(--amber)' : 'var(--green)'
 
-      <div style={{ fontSize: 13, color: '#9ecfff' }}>
-        HP: {Math.round(city.hp)}/{city.maxHp}
+  return (
+    <div className="panel">
+      <div className="panel-header">
+        <Shield size={13} /> City: {city.name}
+        <span className="mono" style={{ marginLeft: 'auto', color: statusColor, fontSize: 11 }}>
+          {status}
+        </span>
       </div>
-      <div style={{ height: 8, background: '#1a2138', margin: '4px 0 12px' }}>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+        <span className="micro">HP</span>
+        <span className="mono">
+          {Math.round(city.hp)}/{city.maxHp}
+        </span>
+      </div>
+      <div className="bar" style={{ margin: '4px 0 12px' }}>
         <div
           style={{
-            height: 8,
             width: `${(city.hp / city.maxHp) * 100}%`,
-            background: city.destroyed ? '#555' : damaged ? '#e0a052' : '#5aa9e6',
+            background: city.destroyed ? 'var(--text-faint)' : damaged ? 'var(--amber)' : 'var(--blue)',
           }}
         />
       </div>
 
       <h4 style={{ margin: '8px 0 4px' }}>Air defense</h4>
-      <div style={{ fontSize: 13, color: '#9ecfff' }}>
-        Level: {city.adLevel}/{MAX_AD_LEVEL} · zone: {zone.radius} km, strength{' '}
-        {Math.round(zone.strength * 100)}% · terminal intercept: {Math.round(terminalAD * 100)}%
-        {city.hp < city.maxHp && !city.destroyed ? ' (weakened by damage)' : ''}
+      <div style={{ fontSize: 13 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1px 0' }}>
+          <span className="micro">Level</span>
+          <span className="mono">
+            {city.adLevel}/{MAX_AD_LEVEL}
+          </span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1px 0' }}>
+          <span className="micro">Zone</span>
+          <span className="mono">
+            {zone.radius} km · {Math.round(zone.strength * 100)}%
+          </span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1px 0' }}>
+          <span className="micro">Terminal intercept</span>
+          <span className="mono">{Math.round(terminalAD * 100)}%</span>
+        </div>
+        {city.hp < city.maxHp && !city.destroyed && (
+          <div className="micro" style={{ marginTop: 2 }}>
+            (weakened by damage)
+          </div>
+        )}
       </div>
       {city.adBuilding > 0 ? (
-        <div style={{ fontSize: 13, color: '#f0b429', margin: '6px 0' }}>
-          Construction in progress… {city.adBuilding} ticks remaining
+        <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', margin: '6px 0' }}>
+          CONSTRUCTION IN PROGRESS… {city.adBuilding} TICKS REMAINING
         </div>
       ) : (
         <button
@@ -69,32 +95,39 @@ export function CityPanel({ state, store, city }: Props) {
           disabled={city.destroyed || city.adLevel >= MAX_AD_LEVEL}
           style={{ margin: '6px 0', fontSize: 12 }}
         >
-          Build AD battery → level {Math.min(MAX_AD_LEVEL, city.adLevel + 1)}
+          <Shield size={13} /> Build AD battery → level {Math.min(MAX_AD_LEVEL, city.adLevel + 1)}
         </button>
       )}
 
       <h4 style={{ margin: '12px 0 4px' }}>Repair</h4>
-      <div style={{ fontSize: 13, color: '#9ecfff' }}>
-        Repair crews busy: {activeBoosts}/{MAX_REPAIR_BOOSTS} locations
-        {city.repairBoost ? ' · this city: repairing at 3x speed' : ''}
+      <div style={{ fontSize: 13 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1px 0' }}>
+          <span className="micro">Repair crews busy</span>
+          <span className="mono">
+            {activeBoosts}/{MAX_REPAIR_BOOSTS} locations
+          </span>
+        </div>
+        {city.repairBoost && (
+          <div className="micro" style={{ color: 'var(--amber)' }}>
+            this city: repairing at 3x speed
+          </div>
+        )}
       </div>
       <button
         data-focusable
         onClick={toggleRepair}
         disabled={city.destroyed || (!city.repairBoost && !damaged)}
-        style={{
-          margin: '6px 0',
-          fontSize: 12,
-          background: city.repairBoost ? '#7a4a1a' : undefined,
-        }}
+        style={{ margin: '6px 0', fontSize: 12 }}
       >
-        {city.repairBoost ? 'Stop repair boost' : 'Accelerate repair (3x)'}
+        <Wrench size={13} /> {city.repairBoost ? 'Stop repair boost' : 'Accelerate repair (3x)'}
       </button>
       {city.destroyed && (
-        <div style={{ fontSize: 12, color: '#8fa3c8' }}>Destroyed cities cannot be repaired yet.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
+          Destroyed cities cannot be repaired yet.
+        </div>
       )}
 
-      {error && <p style={{ color: '#e05252', fontSize: 13 }}>{error}</p>}
+      {error && <p style={{ color: 'var(--red)', fontSize: 13 }}>{error}</p>}
     </div>
   )
 }

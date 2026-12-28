@@ -36,11 +36,11 @@ export function ResearchPanel({ state, store }: Props) {
   return (
     <div style={{ maxWidth: 900 }}>
       <h3>Research & Development</h3>
-      <p style={{ color: '#8fa3c8', fontSize: 13 }}>
+      <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>
         One research at a time – progress advances only while the campaign is running. Choose
         what to invest time in.
       </p>
-      {error && <p style={{ color: '#e05252', fontSize: 13 }}>{error}</p>}
+      {error && <p style={{ color: 'var(--red)', fontSize: 13 }}>{error}</p>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
         {BRANCHES.map((b) => {
@@ -52,38 +52,42 @@ export function ResearchPanel({ state, store }: Props) {
           const isActive = r.active === b.id
           const progress = isActive && cost > 0 ? Math.min(1, r.progress / cost) : 0
           return (
-            <div key={b.id} style={{ border: '1px solid #2a3350', padding: 12, borderRadius: 6 }}>
+            <div key={b.id} className="panel" style={{ padding: 12 }}>
               <div style={{ color: 'var(--amber)', marginBottom: 4 }}>
                 <b.Icon size={24} strokeWidth={1.8} />
               </div>
-              <strong>{b.name}</strong>
-              <div style={{ fontSize: 12, color: '#8fa3c8', margin: '4px 0 8px' }}>{b.desc}</div>
-              <div style={{ fontSize: 13 }}>
-                Level {level}/{maxLevel}
+              <strong style={{ letterSpacing: '0.04em', textTransform: 'uppercase', fontSize: 14 }}>
+                {b.name}
+              </strong>
+              <div style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 8px' }}>{b.desc}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span className="micro">Level</span>
+                <span className="mono">
+                  {level}/{maxLevel}
+                </span>
               </div>
-              <div style={{ height: 6, background: '#1a2138', margin: '4px 0 8px' }}>
+              <div className="bar" style={{ margin: '4px 0 8px' }}>
                 <div
                   style={{
-                    height: 6,
                     width: `${(level / maxLevel) * 100}%`,
-                    background: '#5aa9e6',
+                    background: 'var(--blue)',
                   }}
                 />
               </div>
               {isActive && (
                 <div style={{ marginBottom: 8 }}>
-                  <div style={{ fontSize: 12, color: '#f0b429' }}>
-                    Researching… {Math.round(progress * 100)}% ({r.progress}/{cost} ticks)
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>
+                    RESEARCHING… {Math.round(progress * 100)}% ({r.progress}/{cost} TICKS)
                   </div>
-                  <div style={{ height: 6, background: '#1a2138', marginTop: 4 }}>
-                    <div
-                      style={{ height: 6, width: `${progress * 100}%`, background: '#f0b429' }}
-                    />
+                  <div className="bar" style={{ marginTop: 4 }}>
+                    <div style={{ width: `${progress * 100}%`, background: 'var(--amber)' }} />
                   </div>
                 </div>
               )}
               {maxed ? (
-                <div style={{ color: '#5aa9e6', fontSize: 12, fontWeight: 'bold' }}>MAX LEVEL</div>
+                <div className="micro" style={{ color: 'var(--blue)', fontWeight: 700 }}>
+                  MAX LEVEL
+                </div>
               ) : (
                 <button
                   data-focusable
@@ -100,13 +104,13 @@ export function ResearchPanel({ state, store }: Props) {
       </div>
 
       <h4 style={{ marginTop: 24 }}>Enemy escalation</h4>
-      <p style={{ fontSize: 13, color: '#e0a052' }}>
+      <p style={{ fontSize: 13, color: 'var(--amber)' }}>
         Enemy tier: <strong>{state.enemyTier}</strong> – over time their assets become faster and
         hit harder. Expect heavier attacks as the campaign drags on.
       </p>
 
       <h4 style={{ marginTop: 24 }}>Forward operating bases</h4>
-      <p style={{ fontSize: 13, color: '#8fa3c8' }}>
+      <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>
         FOBs active: {state.fobs.filter((f) => !f.destroyed).length} / {maxFobs(state)} – build them
         from the Map tab ('Build FOB' button) on occupied territory east of the front line, or
         select an existing FOB on the map to relocate it. They shorten strike routes, but have no

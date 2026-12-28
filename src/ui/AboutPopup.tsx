@@ -1,4 +1,4 @@
-import { Crosshair } from 'lucide-react'
+import { Crosshair, X } from 'lucide-react'
 
 interface Props {
   onClose: () => void
@@ -21,13 +21,10 @@ export function AboutPopup({ onClose }: Props) {
       }}
     >
       <div
+        className="panel"
         style={{
-          background: '#0f1630',
-          border: '1px solid #3a4a7a',
-          borderRadius: 8,
           padding: '24px 28px',
           maxWidth: 540,
-          color: '#dfe6f5',
           fontSize: 14,
           lineHeight: 1.5,
         }}
@@ -44,19 +41,20 @@ export function AboutPopup({ onClose }: Props) {
           one destroyed target at a time.
         </p>
         <h4 style={{ marginBottom: 6 }}>Tech stack</h4>
-        <ul style={{ marginTop: 0, paddingLeft: 20 }}>
+        <ul className="mono" style={{ marginTop: 0, paddingLeft: 20, fontSize: 12, color: 'var(--text-dim)' }}>
           <li>Vite + TypeScript</li>
           <li>React + react-three-fiber (Three.js) – 3D strike view</li>
           <li>Custom Canvas 2D strategic map (procedural, seeded)</li>
           <li>Gamepad API + keyboard/mouse input abstraction</li>
           <li>Vitest – deterministic simulation tests</li>
+          <li>lucide-react icons · Rajdhani / Share Tech Mono / Orbitron fonts</li>
         </ul>
-        <p style={{ color: '#8fa3c8', fontSize: 13, marginTop: 18 }}>
+        <p style={{ color: 'var(--text-faint)', fontSize: 13, marginTop: 18 }}>
           Developed using Mistral 5 Flash
         </p>
 
         <h4 style={{ marginBottom: 6, marginTop: 18 }}>Controls</h4>
-        <p style={{ color: '#8fa3c8', fontSize: 13, marginTop: 0 }}>
+        <p className="mono" style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 0 }}>
           Keyboard: arrows/WASD = navigate, Enter = confirm, Esc = back, P = pause, +/- = speed
           <br />
           Gamepad: d-pad/left stick = navigate, A = confirm, B = back, Start = pause, LB/RB =
@@ -68,17 +66,11 @@ export function AboutPopup({ onClose }: Props) {
         </p>
         <button
           data-focusable
+          className="btn-primary"
           onClick={onClose}
-          style={{
-            marginTop: 8,
-            background: '#f0b429',
-            color: '#1a1a1a',
-            fontWeight: 'bold',
-            border: 'none',
-            padding: '8px 18px',
-          }}
+          style={{ marginTop: 12, padding: '8px 18px' }}
         >
-          Close (Esc/B)
+          <X size={14} /> Close (Esc/B)
         </button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { Crosshair, X } from 'lucide-react'
 import { Mission, TARGET_KIND_LABEL, Target } from '../../sim'
 
 interface Props {
@@ -82,6 +83,44 @@ function TargetMesh({ kind }: { kind: Target['kind'] }) {
           <mesh position={[0, 0.5, -4]}>
             <boxGeometry args={[3, 1, 2]} />
             <meshStandardMaterial color="#6a6a5a" />
+          </mesh>
+        </group>
+      )
+    case 'sam':
+      return (
+        <group>
+          <mesh position={[0, 0.4, 0]}>
+            <cylinderGeometry args={[1.6, 1.8, 0.8, 8]} />
+            <meshStandardMaterial color="#5a5a4a" />
+          </mesh>
+          <mesh position={[0, 1.4, 0]} rotation={[0.5, 0, 0]}>
+            <boxGeometry args={[2.4, 0.8, 1.2]} />
+            <meshStandardMaterial color="#6a6a5a" />
+          </mesh>
+          <mesh position={[0, 2.2, -0.6]} rotation={[0.5, 0, 0]}>
+            <cylinderGeometry args={[0.15, 0.15, 2.4, 8]} />
+            <meshStandardMaterial color="#888888" />
+          </mesh>
+        </group>
+      )
+    case 'fob':
+      return (
+        <group>
+          <mesh position={[-2, 0.6, 0]}>
+            <boxGeometry args={[3, 1.2, 2]} />
+            <meshStandardMaterial color="#6a6a4a" />
+          </mesh>
+          <mesh position={[1.5, 0.5, 1]}>
+            <boxGeometry args={[2, 1, 1.6]} />
+            <meshStandardMaterial color="#5a5a3a" />
+          </mesh>
+          <mesh position={[3, 2, -1]}>
+            <cylinderGeometry args={[0.06, 0.06, 4, 6]} />
+            <meshStandardMaterial color="#999999" />
+          </mesh>
+          <mesh position={[3.6, 3.6, -1]}>
+            <planeGeometry args={[1.2, 0.7]} />
+            <meshStandardMaterial color="#e05252" side={THREE.DoubleSide} />
           </mesh>
         </group>
       )
@@ -238,22 +277,23 @@ export function AttackScene({ mission, target, onClose }: Props) {
       }}
     >
       <div
+        className="panel-header"
         style={{
           padding: '10px 16px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          color: '#eee',
-          borderBottom: '1px solid #2a3350',
-          gap: 12,
+          marginBottom: 0,
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--bg-panel)',
         }}
       >
-        <div>
-          <strong>{mission.id}</strong> – strike on <strong>{target.name}</strong> (
-          {TARGET_KIND_LABEL[target.kind]}) – {arrived}/{mission.totalDrones} assets arrived
-        </div>
-        <button data-focusable onClick={onClose}>
-          Close (Esc/B)
+        <Crosshair size={15} />
+        <span className="mono">{mission.id}</span> – strike on <strong>{target.name}</strong>{' '}
+        <span className="micro">({TARGET_KIND_LABEL[target.kind]})</span> –{' '}
+        <span className="mono">
+          {arrived}/{mission.totalDrones}
+        </span>{' '}
+        assets arrived
+        <button data-focusable onClick={onClose} style={{ marginLeft: 'auto' }}>
+          <X size={14} /> Close (Esc/B)
         </button>
       </div>
       <div style={{ flex: 1, position: 'relative' }}>
@@ -268,57 +308,60 @@ export function AttackScene({ mission, target, onClose }: Props) {
 
         {phase === 'result' && (
           <div
+            className="panel"
             style={{
               position: 'absolute',
               left: '50%',
               bottom: 24,
               transform: 'translateX(-50%)',
-              background: 'rgba(10, 15, 30, 0.94)',
-              border: '1px solid #3a4a7a',
-              borderRadius: 6,
-              padding: '14px 20px',
               minWidth: 380,
-              color: '#dfe6f5',
               fontSize: 14,
             }}
           >
-            <h3 style={{ marginTop: 0 }}>Strike result – {mission.id}</h3>
-            <div>
-              Target: <strong>{target.name}</strong> ({TARGET_KIND_LABEL[target.kind]})
+            <div className="panel-header">
+              <Crosshair size={13} /> Strike result – <span className="mono">{mission.id}</span>
             </div>
-            <div style={{ margin: '6px 0' }}>
-              Launched: {mission.totalDrones} · arrived: {mission.dronesAtTarget} · lost total:{' '}
+            <div>
+              Target: <strong>{target.name}</strong>{' '}
+              <span className="micro">({TARGET_KIND_LABEL[target.kind]})</span>
+            </div>
+            <div className="mono" style={{ margin: '6px 0', fontSize: 13, color: 'var(--text-dim)' }}>
+              launched: {mission.totalDrones} · arrived: {mission.dronesAtTarget} · lost total:{' '}
               {lostTotal}
             </div>
-            <div>
-              Damage to target:{' '}
-              <strong style={{ color: '#f0b429' }}>{resolved ? mission.damageDealt : '…'}</strong>
-              {!resolved && <span style={{ color: '#8fa3c8' }}> (attack still in progress)</span>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+              <span className="micro">Damage to target</span>
+              <strong className="mono" style={{ color: 'var(--amber)' }}>
+                {resolved ? mission.damageDealt : '…'}
+              </strong>
             </div>
+            {!resolved && (
+              <div className="micro" style={{ color: 'var(--text-faint)' }}>
+                (attack still in progress)
+              </div>
+            )}
             <div style={{ margin: '10px 0 4px' }}>
-              Target HP: {Math.round(target.hp)}/{target.maxHp}
-              {target.destroyed ? ' – TARGET DESTROYED' : ''}
-              <div style={{ height: 8, background: '#1a2138', marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span className="micro">Target HP</span>
+                <span className="mono" style={{ color: target.destroyed ? 'var(--red)' : 'var(--text)' }}>
+                  {Math.round(target.hp)}/{target.maxHp}
+                  {target.destroyed ? ' – DESTROYED' : ''}
+                </span>
+              </div>
+              <div className="bar" style={{ marginTop: 4, height: 8 }}>
                 <div
                   style={{
-                    height: 8,
                     width: `${(target.hp / target.maxHp) * 100}%`,
-                    background: target.destroyed ? '#555' : '#e05252',
+                    background: target.destroyed ? 'var(--text-faint)' : 'var(--red)',
                   }}
                 />
               </div>
             </div>
             <button
               data-focusable
+              className="btn-primary"
               onClick={onClose}
-              style={{
-                marginTop: 10,
-                background: '#f0b429',
-                color: '#1a1a1a',
-                fontWeight: 'bold',
-                border: 'none',
-                padding: '8px 18px',
-              }}
+              style={{ marginTop: 10, padding: '8px 18px' }}
             >
               Continue
             </button>

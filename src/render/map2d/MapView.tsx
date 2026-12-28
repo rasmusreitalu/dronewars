@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Map as MapIcon } from 'lucide-react'
 import {
   City,
   FOB,
@@ -166,6 +167,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
   const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 })
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const dragRef = useRef<{
     x: number
     y: number
@@ -577,10 +579,23 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
 
     // --- Screen-space overlays ---
 
-    // Map frame
-    ctx.strokeStyle = 'rgba(240, 180, 41, 0.35)'
+    // Map frame – corner brackets (war-room stiil)
+    ctx.strokeStyle = 'rgba(240, 180, 41, 0.55)'
     ctx.lineWidth = 2
-    ctx.strokeRect(1, 1, CANVAS_W - 2, CANVAS_H - 2)
+    const bl = 26 // bracket length
+    const corners: [number, number, number, number][] = [
+      [1, 1, 1, 1],
+      [CANVAS_W - 2, 1, -1, 1],
+      [1, CANVAS_H - 2, 1, -1],
+      [CANVAS_W - 2, CANVAS_H - 2, -1, -1],
+    ]
+    for (const [x, y, dx, dy] of corners) {
+      ctx.beginPath()
+      ctx.moveTo(x + dx * bl, y)
+      ctx.lineTo(x, y)
+      ctx.lineTo(x, y + dy * bl)
+      ctx.stroke()
+    }
 
     // Scale bar (200 km), bottom-left
     const barKm = 500
@@ -649,10 +664,19 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   }
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current
-    if (!d) return
-    const dx = (e.clientX - d.x) * d.scaleX
-    const dy = (e.clientY - d.y) * d.scaleY
-    setView((v) => clampView({ ...v, ox: d.ox + dx, oy: d.oy + dy }))
+    if (d) {
+      const dx = (e.clientX - d.x) * d.scaleX
+      const dy = (e.clientY - d.y) * d.scaleY
+      setView((v) => clampView({ ...v, ox: d.ox + dx, oy: d.oy + dy }))
+      return
+    }
+    // Hover-koordinaadid header'is (uuenda ainult kui kursori asukoht muutus >10 km)
+    const rect = (e.target as HTMLElement).getBoundingClientRect()
+    const cx = (e.clientX - rect.left) * (CANVAS_W / rect.width)
+    const cy = (e.clientY - rect.top) * (CANVAS_H / rect.height)
+    const wx = ((cx - view.ox) / (CANVAS_W * view.scale)) * WORLD_W
+    const wy = ((cy - view.oy) / (CANVAS_H * view.scale)) * WORLD_H
+    setHover((h) => (h && Math.abs(h.x - wx) < 10 && Math.abs(h.y - wy) < 10 ? h : { x: wx, y: wy }))
   }
   const onPointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current
@@ -711,27 +735,50 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   }
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={CANVAS_W}
-      height={CANVAS_H}
-      data-focusable
-      tabIndex={0}
-      style={{
-        width: '100%',
-        maxWidth: CANVAS_W,
-        background: '#0b1020',
-        cursor: fobPlacementMode ? 'crosshair' : 'grab',
-        touchAction: 'none',
-        display: 'block',
-      }}
-      onWheel={onWheel}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        dragRef.current = null
-      }}
-    />
+    <div className="panel" style={{ padding: 8 }}>
+      <div className="panel-header">
+        <MapIcon size={13} /> Tactical map
+        <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 11 }}>
+          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : 'HOVER FOR COORDS'}
+        </span>
+      </div>
+      <canvas
+        ref={canvasRef}
+        width={CANVAS_W}
+        height={CANVAS_H}
+        data-focusable
+        tabIndex={0}
+        style={{
+          width: '100%',
+          maxWidth: CANVAS_W,
+          background: '#0b1020',
+          cursor: fobPlacementMode ? 'crosshair' : 'grab',
+          touchAction: 'none',
+          display: 'block',
+        }}
+        onWheel={onWheel}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          dragRef.current = null
+        }}
+      />
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
+        {[
+          { c: 'var(--blue)', label: 'City' },
+          { c: 'var(--red)', label: 'Enemy target' },
+          { c: '#ff5252', label: 'Front line' },
+          { c: '#dfe6f5', label: 'Border' },
+          { c: '#2e7d32', label: 'Your FOB' },
+          { c: '#8a6d1a', label: 'FOB building' },
+        ].map((l) => (
+          <span key={l.label} className="micro" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span style={{ display: 'inline-block', width: 8, height: 8, background: l.c }} />
+            {l.label}
+          </span>
+        ))}
+      </div>
+    </div>
   )
 }
