@@ -136,7 +136,8 @@ export const MAX_AD_LEVEL = 3
 /** AD patarei ehitamise aeg tick'ides (600 = 60 s 1x kiirusel). */
 export const AD_BUILD_TICKS = 600
 
-/** Rindejoone nihke piirid (km). */
+/** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
+ *  võit = kõik vaenlase objektid hävitatud. */
 export const FRONT_SHIFT_MAX = 600
 export const FRONT_SHIFT_MIN = -150
 
@@ -484,6 +485,10 @@ function findSmartEnemyFobSpot(state: GameState): Vec2 | null {
 /** Vaenlase AI ehitab FOB-e, kui lennuvälju jääb väheks – asukoht valitakse targalt. */
 function tryBuildEnemyFOB(state: GameState): void {
   if (!state.started) return
+  // Kui kõik mitte-FOB objektid on hävitatud, pole vaenlasel enam baasi, millelt
+  // uusi FOB-e ehitada – allesjäänud FOB-id jäävad mängija hävitada (võidutingimus:
+  // kõik objektid maas). Ilma selle kaitseta ehitaks vaenlane FOB-e lõputult.
+  if (!state.targets.some((t) => t.kind !== 'fob' && !t.destroyed)) return
   if (state.tick < state.nextEnemyFobTick) return
   const airfieldsLeft = state.targets.filter((t) => t.kind === 'airfield' && !t.destroyed).length
   const enemyFobs = state.targets.filter((t) => t.kind === 'fob' && !t.destroyed)
@@ -1069,9 +1074,11 @@ export function tick(state: GameState): void {
     if (state.cities.every((c) => c.destroyed)) {
       state.gameOver = 'defeat'
       addEvent(state, 'CAMPAIGN FAILED: all cities lost – drone command has fallen')
-    } else if (state.frontShift >= FRONT_SHIFT_MAX) {
+    } else if (state.targets.every((t) => t.destroyed)) {
+      // Võit = KÕIK vaenlase objektid maas (sillad, depood, staabid, lennuväljad,
+      // SAM-id, radarid, vaenlase FOB-id). Rindejoone 600 km on ainult lagi, mitte võit.
       state.gameOver = 'victory'
-      addEvent(state, 'VICTORY: front line breakthrough – enemy lines collapsed')
+      addEvent(state, 'VICTORY: every enemy target destroyed – the adversary has been driven out')
     }
   }
 }

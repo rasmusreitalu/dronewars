@@ -41,9 +41,10 @@ export function AboutPopup({ onClose }: Props) {
           one destroyed target at a time.
         </p>
         <p style={{ color: 'var(--amber)', fontSize: 13 }}>
-          <strong>Objective:</strong> push the front line <strong>+600 km</strong> east to win
-          (destroy bridges, depots, HQs, airfields, enemy FOBs). Lose <strong>all 12 cities</strong>{' '}
-          and the campaign fails. Watch the FRONT and CITIES counters in the nav bar.
+          <strong>Objective:</strong> destroy <strong>ALL enemy targets</strong> to win – every
+          bridge, depot, HQ, airfield, SAM site, radar and enemy FOB. Lose{' '}
+          <strong>all 12 cities</strong> and the campaign fails. Watch the FRONT and CITIES counters
+          in the nav bar.
         </p>
         <h4 style={{ marginBottom: 6, marginTop: 14 }}>Command doctrine – the loop that wins</h4>
         <ul style={{ marginTop: 0, paddingLeft: 20, fontSize: 13, color: 'var(--text-dim)' }}>

@@ -376,12 +376,12 @@ export default function App() {
         >
           <span
             className="micro"
-            title="WIN: push the front line 600 km east (destroy bridges, depots, HQs, airfields, enemy FOBs)"
+            title="Front line position – destroy targets to push it east. WIN: destroy ALL enemy targets (every bridge, depot, HQ, airfield, SAM, radar, enemy FOB)"
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
           >
             <Flag size={14} color="var(--amber)" />
             <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
-              FRONT +{state.frontShift}/600
+              FRONT +{state.frontShift} km
             </span>
           </span>
           <span

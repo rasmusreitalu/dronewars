@@ -30,10 +30,10 @@ export function ObjectivesOverlay({ onStart, onExplore }: Props) {
           You command the drone forces of a small defender nation against a much larger adversary.
         </p>
         <p style={{ color: 'var(--amber)', fontSize: 14 }}>
-          <strong>WIN:</strong> push the front line <strong>+600 km</strong> east (destroy bridges,
-          depots, HQs, airfields, enemy FOBs). <strong>LOSE:</strong> all 12 cities destroyed. Watch
-          the <span className="mono">FRONT</span> and <span className="mono">CITIES</span> counters
-          in the nav bar.
+          <strong>WIN:</strong> destroy <strong>ALL enemy targets</strong> – every bridge, depot,
+          HQ, airfield, SAM site, radar and enemy FOB. <strong>LOSE:</strong> all 12 cities
+          destroyed. Watch the <span className="mono">FRONT</span> and{' '}
+          <span className="mono">CITIES</span> counters in the nav bar.
         </p>
 
         <div style={{ margin: '16px 0' }}>

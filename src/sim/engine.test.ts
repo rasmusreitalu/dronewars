@@ -889,28 +889,45 @@ describe('kampaania lõpp (game over)', () => {
     expect(placeFOB(s, 1500, 500).ok).toBe(false)
   })
 
-  it('rindejoon jõuab 600 km → victory', () => {
+  it('rinne 600 km üksi veel võitu ei anna (võit = kõik objektid maas)', () => {
     const s = createInitialState(66)
     s.started = true
-    s.frontShift = 595
-    const lance = s.droneTypes.find((d) => d.id === 'lance')!
-    const target = s.targets
-      .filter((t) => t.kind === 'airfield' && !t.destroyed)
-      .sort((a, b) => planMission(s, a, lance).distance - planMission(s, b, lance).distance)[0]
-    target.hp = 1
-    target.airDefense = 0
-    const res = launchMission(s, target.id, 'lance', 3)
-    expect(res.ok).toBe(true)
-    const m = s.missions[s.missions.length - 1]
-    m.distanceFlown = m.routeLength
-    m.status = 'attacking'
-    m.attackTicksLeft = 1
-    m.dronesAlive = 3
+    s.frontShift = 600
     tick(s)
-    expect(target.destroyed).toBe(true)
-    expect(s.frontShift).toBe(600) // +50 capped at 600
+    expect(s.gameOver).toBeNull()
+  })
+
+  it('kõik vaenlase objektid hävitatud → victory', () => {
+    const s = createInitialState(66)
+    s.started = true
+    for (const t of s.targets) {
+      t.hp = 0
+      t.destroyed = true
+    }
+    tick(s)
     expect(s.gameOver).toBe('victory')
     expect(s.events.some((e) => e.message.includes('VICTORY'))).toBe(true)
+  })
+
+  it('vaenlane ei ehita uusi FOB-e, kui ainult FOB-id on alles', () => {
+    const s = createInitialState(66)
+    s.started = true
+    // Üks olemasolev sihtmärk muudetakse ehitamisel FOB-iks (mitte-operatiivne,
+    // seega pole rünnaku lähtekoht); kõik teised objektid hävitatakse.
+    const fobT = s.targets[0]
+    fobT.kind = 'fob'
+    fobT.buildTicks = 600
+    for (const t of s.targets) {
+      if (t !== fobT) {
+        t.hp = 0
+        t.destroyed = true
+      }
+    }
+    s.nextEnemyFobTick = 0
+    const before = s.targets.length
+    for (let i = 0; i < 700; i++) tick(s) // vähemalt üks FOB-eval (600 tick'i)
+    expect(s.targets.length).toBe(before) // uusi FOB-e ei lisatud
+    expect(s.gameOver).toBeNull() // FOB veel elus → võitu pole
   })
 
   it('enne kampaania algust game over’i ei teki', () => {

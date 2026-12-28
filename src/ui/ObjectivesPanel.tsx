@@ -15,6 +15,10 @@ export function ObjectivesPanel({ state }: { state: GameState }) {
       label: 'Complete a research',
       done: Object.values(state.research.levels).some((l) => l > 0),
     },
+    {
+      label: 'Destroy ALL enemy targets (win condition)',
+      done: state.targets.length > 0 && state.targets.every((t) => t.destroyed),
+    },
   ]
   const doneCount = items.filter((i) => i.done).length
 

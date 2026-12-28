@@ -39,15 +39,22 @@ interface View {
   oy: number
 }
 
-// Piirab zoom'i ja pan'i nii, et kaart ei läheks kunagi ekraanilt välja
+// Pan'i marginaal: kaart tohib liikuda ka osaliselt ekraanilt välja (serva taha
+// tekib tühja ruumi). Ilma selleta on scale=1 juures pan täielikult lukus
+// (terve kaart mahub ekraanile) ja "hiirega kinni võtmine + liigutamine"
+// ei teeks näiliselt midagi.
+const PAN_MARGIN_X = Math.round(CANVAS_W * 0.5)
+const PAN_MARGIN_Y = Math.round(CANVAS_H * 0.5)
+
+// Piirab zoom'i ja pan'i mõistlikesse piiridesse (marginaaliga üle serva)
 function clampView(v: View): View {
   const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale))
-  const minOx = CANVAS_W - CANVAS_W * scale // ≤ 0
-  const minOy = CANVAS_H - CANVAS_H * scale // ≤ 0
+  const minOx = CANVAS_W - CANVAS_W * scale - PAN_MARGIN_X
+  const minOy = CANVAS_H - CANVAS_H * scale - PAN_MARGIN_Y
   return {
     scale,
-    ox: Math.min(0, Math.max(minOx, v.ox)),
-    oy: Math.min(0, Math.max(minOy, v.oy)),
+    ox: Math.min(PAN_MARGIN_X, Math.max(minOx, v.ox)),
+    oy: Math.min(PAN_MARGIN_Y, Math.max(minOy, v.oy)),
   }
 }
 
@@ -227,6 +234,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
   const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{
     x: number
     y: number
@@ -736,6 +744,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       scaleY: CANVAS_H / rect.height,
     }
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    setDragging(true)
   }
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current
@@ -756,6 +765,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   const onPointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current
     dragRef.current = null
+    setDragging(false)
     if (!d) return
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) {
       // Click (mitte drag): hit-test sihtmärgid ja linnad
@@ -828,16 +838,19 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           width: '100%',
           maxWidth: CANVAS_W,
           background: '#0b1020',
-          cursor: fobPlacementMode ? 'crosshair' : 'grab',
+          cursor: fobPlacementMode ? 'crosshair' : dragging ? 'grabbing' : 'grab',
           touchAction: 'none',
           display: 'block',
         }}
+        title="Drag = pan · Wheel = zoom · Double-click = reset view"
+        onDoubleClick={() => setView({ scale: 1, ox: 0, oy: 0 })}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
           dragRef.current = null
+          setDragging(false)
         }}
       />
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
@@ -854,6 +867,9 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
             {l.label}
           </span>
         ))}
+        <span className="micro" style={{ marginLeft: 'auto', color: 'var(--text-faint)' }}>
+          drag = pan · wheel = zoom · double-click = reset
+        </span>
       </div>
     </div>
   )

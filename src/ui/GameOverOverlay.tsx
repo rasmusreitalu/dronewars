@@ -61,7 +61,7 @@ export function GameOverOverlay({ state, onNewScenario, onClose }: Props) {
         </h2>
         <p style={{ color: 'var(--text-dim)', fontSize: 14, marginTop: 0 }}>
           {victory
-            ? 'Front line breakthrough – the enemy lines have collapsed and the occupied territory is liberated.'
+            ? 'Every enemy target destroyed – the adversary has been driven out and the occupied territory is liberated.'
             : 'All cities have been lost. The drone command can no longer operate.'}
         </p>
 
