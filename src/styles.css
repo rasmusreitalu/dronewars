@@ -1,54 +1,311 @@
+/* ==========================================================================
+   DroneWars – War Room design system (faas 1: token'id + baas-komponendid)
+   Inspiratsioon: Command: Modern Operations / tactical HUD
+   ========================================================================== */
+
+:root {
+  /* Palett – charcoal + amber accent + alert punane + taktikaline roheline */
+  --bg: #0a0e14;
+  --bg-panel: #10161f;
+  --bg-panel-2: #151d29;
+  --bg-input: #0d131c;
+  --border: #22303f;
+  --border-bright: #3d5268;
+  --text: #d7e0ea;
+  --text-dim: #8fa3b8;
+  --text-faint: #5f7185;
+  --amber: #f0b429;
+  --amber-dim: #a67c1a;
+  --red: #e05252;
+  --red-dim: #7a2e2e;
+  --green: #4caf82;
+  --blue: #5aa9e6;
+
+  /* Typograafia */
+  --font-ui: 'Rajdhani', 'Segoe UI', sans-serif;
+  --font-mono: 'Share Tech Mono', 'Consolas', monospace;
+  --font-display: 'Orbitron', 'Rajdhani', sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
-  background: #0b1020;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 500;
 }
 
-button {
-  background: #1d2a4a;
-  color: #dfe6f5;
-  border: 1px solid #3a4a7a;
-  padding: 6px 12px;
-  cursor: pointer;
-  border-radius: 4px;
-  font-size: 13px;
+/* Õrn taktikaline ruudustik taustal */
+body {
+  background-image:
+    linear-gradient(rgba(120, 150, 180, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 150, 180, 0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
-button:hover {
-  background: #26365e;
-}
-
-button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-select,
-input {
-  background: #141b30;
-  color: #dfe6f5;
-  border: 1px solid #3a4a7a;
-  padding: 4px 6px;
-  border-radius: 4px;
-}
-
-/* Gamepad'i/klaviatuuri fookus */
-[data-focusable]:focus {
-  outline: 2px solid #f0b429;
-  outline-offset: 2px;
-}
+/* --- Typograafia ---------------------------------------------------------- */
 
 h1,
 h2,
 h3,
 h4 {
-  color: #f0b429;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin: 12px 0 8px;
+}
+
+h1 {
+  font-size: 19px;
+  margin: 0;
 }
 
 h3 {
-  font-size: 15px;
-  margin: 12px 0 8px;
+  font-size: 14px;
+  color: var(--amber);
+  border-left: 3px solid var(--amber-dim);
+  padding-left: 8px;
+}
+
+h4 {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.12em;
+}
+
+/* Micro-label: väike uppercase silt andmete kohal */
+.micro {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Mono andmed (numbrid, kellaaeg, logi) */
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Nupud ----------------------------------------------------------------- */
+
+button {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--bg-panel-2);
+  color: var(--text);
+  border: 1px solid var(--border-bright);
+  padding: 6px 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* War-room nurgad: lõigatud ülemine-vasak ja alumine-parem nurk */
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+button:hover:not(:disabled) {
+  background: #1c2836;
+  border-color: var(--amber-dim);
+  color: var(--amber);
+}
+
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+button.btn-primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #14100a;
+  font-weight: 700;
+}
+
+button.btn-primary:hover:not(:disabled) {
+  background: #ffc94d;
+  color: #14100a;
+}
+
+button.btn-danger {
+  border-color: var(--red-dim);
+  color: var(--red);
+}
+
+button.btn-danger:hover:not(:disabled) {
+  border-color: var(--red);
+  background: rgba(224, 82, 82, 0.12);
+  color: var(--red);
+}
+
+/* --- Nav tab'id ------------------------------------------------------------- */
+
+.tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  clip-path: none;
+  padding: 6px 14px;
+}
+
+.tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+  border-color: transparent;
+  border-bottom-color: var(--border-bright);
+}
+
+.tab.active {
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+  background: rgba(240, 180, 41, 0.06);
+}
+
+/* --- Paneelid ---------------------------------------------------------------- */
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  padding: 12px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+/* --- Sisendid ---------------------------------------------------------------- */
+
+select,
+input {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--bg-input);
+  color: var(--text);
+  border: 1px solid var(--border-bright);
+  padding: 4px 8px;
+  border-radius: 0;
+}
+
+select:focus,
+input:focus {
+  outline: 1px solid var(--amber-dim);
+  border-color: var(--amber-dim);
+}
+
+/* --- Gamepad'i/klaviatuuri fookus (PEAB säilima!) ----------------------------- */
+
+[data-focusable]:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* --- Scrollbar'id -------------------------------------------------------------- */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-bright);
+  border: 2px solid var(--bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--amber-dim);
+}
+
+/* --- Logo ------------------------------------------------------------------------ */
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.logo svg {
+  color: var(--amber);
+}
+
+.logo-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  letter-spacing: 0.05em;
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+}
+
+/* --- Status ribade / bannerid ------------------------------------------------------ */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border);
+}
+
+.banner-amber {
+  background: rgba(240, 180, 41, 0.08);
+  color: var(--amber);
+  border-bottom-color: var(--amber-dim);
+}
+
+.banner-red {
+  background: rgba(224, 82, 82, 0.1);
+  color: var(--red);
+  border-bottom-color: var(--red-dim);
+}
+
+/* HP / progress ribade baas */
+.bar {
+  height: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.bar > div {
+  height: 100%;
 }

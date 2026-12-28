@@ -1,3 +1,5 @@
+import { Crosshair } from 'lucide-react'
+
 interface Props {
   onClose: () => void
 }
@@ -30,8 +32,9 @@ export function AboutPopup({ onClose }: Props) {
           lineHeight: 1.5,
         }}
       >
-        <h2 style={{ marginTop: 0 }}>
-          🛩️ DroneWars <span style={{ fontSize: 14, color: '#8fa3c8' }}>v0.1</span>
+        <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Crosshair size={22} style={{ color: 'var(--amber)' }} />
+          DroneWars <span className="logo-version">v0.1</span>
         </h2>
         <p>
           DroneWars – a strategic drone-warfare simulation. You command the drone forces of a

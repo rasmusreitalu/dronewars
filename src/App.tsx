@@ -13,6 +13,24 @@ import { SpeedControls } from './ui/SpeedControls'
 import { AboutPopup } from './ui/AboutPopup'
 import { ResearchPanel } from './ui/ResearchPanel'
 import { FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
+import {
+  AlertTriangle,
+  Clock,
+  Crosshair,
+  FlaskConical,
+  Info,
+  Map as MapIcon,
+  Move,
+  Pause,
+  Plane,
+  Play,
+  Plus,
+  RotateCcw,
+  Rocket,
+  Send,
+  ShieldAlert,
+  X,
+} from 'lucide-react'
 
 type Tab = 'map' | 'command' | 'rnd'
 
@@ -192,9 +210,6 @@ export default function App() {
         display: 'flex',
         flexDirection: 'column',
         height: '100vh',
-        background: '#0b1020',
-        color: '#dfe6f5',
-        fontFamily: 'system-ui, sans-serif',
       }}
     >
       <header
@@ -203,32 +218,32 @@ export default function App() {
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '10px 16px',
-          borderBottom: '1px solid #2a3350',
+          borderBottom: '1px solid var(--border)',
           gap: 12,
           flexWrap: 'wrap',
+          background: 'var(--bg-panel)',
         }}
       >
-        <h1 style={{ fontSize: 18, margin: 0 }}>🛩️ DroneWars v0.1</h1>
+        <h1 className="logo">
+          <Crosshair size={22} strokeWidth={2.2} />
+          DroneWars
+          <span className="logo-version">v0.1</span>
+        </h1>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {!state.started && (
             <button
               data-focusable
+              className="btn-primary"
               onClick={() => store.startCampaign()}
-              style={{
-                background: '#2e7d32',
-                color: '#fff',
-                fontWeight: 'bold',
-                border: '1px solid #4caf50',
-              }}
             >
-              ▶ Start campaign
+              <Play size={14} /> Start campaign
             </button>
           )}
           <button data-focusable onClick={newScenario}>
-            New scenario
+            <RotateCcw size={14} /> New scenario
           </button>
           <button data-focusable onClick={openAbout}>
-            About
+            <Info size={14} /> About
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
         </div>
@@ -237,63 +252,80 @@ export default function App() {
       <nav
         style={{
           display: 'flex',
-          gap: 8,
-          padding: '8px 16px',
-          borderBottom: '1px solid #2a3350',
+          gap: 4,
+          padding: '6px 16px',
+          borderBottom: '1px solid var(--border)',
           alignItems: 'center',
           flexWrap: 'wrap',
+          background: 'var(--bg-panel)',
         }}
       >
-        <button data-focusable onClick={() => setTab('map')} style={{ fontWeight: tab === 'map' ? 'bold' : 'normal' }}>
-          Map
+        <button
+          data-focusable
+          className={`tab ${tab === 'map' ? 'active' : ''}`}
+          onClick={() => setTab('map')}
+        >
+          <MapIcon size={15} /> Map
         </button>
         <button
           data-focusable
+          className={`tab ${tab === 'command' ? 'active' : ''}`}
           onClick={() => setTab('command')}
-          style={{ fontWeight: tab === 'command' ? 'bold' : 'normal' }}
         >
-          Command Center
+          <Crosshair size={15} /> Command Center
         </button>
         <button
           data-focusable
+          className={`tab ${tab === 'rnd' ? 'active' : ''}`}
           onClick={() => setTab('rnd')}
-          style={{ fontWeight: tab === 'rnd' ? 'bold' : 'normal' }}
         >
-          R&D
+          <FlaskConical size={15} /> R&D
         </button>
         <span
           style={{
             marginLeft: 'auto',
-            fontSize: 16,
             display: 'flex',
             gap: 18,
             alignItems: 'center',
           }}
         >
-          <span title={catTitle('Short-range drones (≤1000 km)', shortList)} style={{ cursor: 'help' }}>
-            🚁 <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(shortList)}</strong>
+          <span
+            title={catTitle('Short-range drones (≤1000 km)', shortList)}
+            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Send size={15} color="var(--amber)" />
+            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
+              {catCount(shortList)}
+            </span>
           </span>
-          <span title={catTitle('Long-range drones (>1000 km)', longList)} style={{ cursor: 'help' }}>
-            🛩️ <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(longList)}</strong>
+          <span
+            title={catTitle('Long-range drones (>1000 km)', longList)}
+            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Plane size={15} color="var(--amber)" />
+            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
+              {catCount(longList)}
+            </span>
           </span>
-          <span title={catTitle('Rockets', rocketList)} style={{ cursor: 'help' }}>
-            🚀 <strong style={{ color: '#dfe6f5', fontSize: 13 }}>{catCount(rocketList)}</strong>
+          <span
+            title={catTitle('Rockets', rocketList)}
+            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Rocket size={15} color="var(--amber)" />
+            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
+              {catCount(rocketList)}
+            </span>
           </span>
         </span>
       </nav>
 
       {!state.started && (
-        <div
-          style={{
-            background: 'rgba(240, 180, 41, 0.12)',
-            borderBottom: '1px solid #f0b429',
-            padding: '6px 16px',
-            color: '#f0b429',
-            fontSize: 13,
-          }}
-        >
-          ⏳ Scenario ready – time is frozen. Explore the map and plan your first strikes, then
-          press <strong>▶ Start campaign</strong> in the header.
+        <div className="banner banner-amber">
+          <Clock size={15} />
+          <span>
+            Scenario ready – time is frozen. Explore the map and plan your first strikes, then
+            press <strong>Start campaign</strong> in the header.
+          </span>
         </div>
       )}
 
@@ -358,22 +390,18 @@ export default function App() {
             </div>
             <div style={{ maxHeight: 280, overflowY: 'auto' }}>
               {selectedFob && (
-                <div
-                  style={{
-                    border: '1px solid #2a3350',
-                    padding: 8,
-                    marginBottom: 6,
-                    fontSize: 13,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <strong>{selectedFob.name}</strong>
+                <div className="panel" style={{ marginBottom: 6, padding: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 13 }}>
+                      {selectedFob.name}
+                    </strong>
                     <button
                       data-focusable
                       onClick={() => setSelectedFobId(null)}
-                      style={{ fontSize: 11 }}
+                      style={{ padding: '2px 6px' }}
+                      title="Close"
                     >
-                      ✖
+                      <X size={12} />
                     </button>
                   </div>
                   <div style={{ color: '#8fa3c8', fontSize: 12 }}>
@@ -397,9 +425,10 @@ export default function App() {
                       }
                       style={{ marginTop: 6, fontSize: 12 }}
                     >
+                      <Move size={13} />
                       {relocatingFobId === selectedFob.id
-                        ? '📍 Click map to place…'
-                        : '📍 Relocate FOB'}
+                        ? 'Click map to place…'
+                        : 'Relocate FOB'}
                     </button>
                   )}
                 </div>
@@ -419,14 +448,17 @@ export default function App() {
                       ? `FOB limit reached (${activeFobCount}/${fobLimit}) – destroy a FOB to free a slot`
                       : 'Place a new FOB on occupied territory'
                 }
-                style={{
-                  marginBottom: 6,
-                  width: '100%',
-                  fontSize: 13,
-                  opacity: !state.started || activeFobCount >= fobLimit ? 0.45 : 1,
-                }}
+                style={{ marginBottom: 6, width: '100%', justifyContent: 'center' }}
               >
-                {fobMode ? '✖ Cancel FOB placement' : `➕ Build FOB (${activeFobCount}/${fobLimit})`}
+                {fobMode ? (
+                  <>
+                    <X size={14} /> Cancel FOB placement
+                  </>
+                ) : (
+                  <>
+                    <Plus size={14} /> Build FOB ({activeFobCount}/{fobLimit})
+                  </>
+                )}
               </button>
               {fobMode && (
                 <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
@@ -444,13 +476,13 @@ export default function App() {
                 <div style={{ fontSize: 12, color: '#e05252', marginBottom: 6 }}>{fobError}</div>
               )}
               {state.retaliation && (
-                <div style={{ color: '#ff5252', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>
-                  ⚠ RETALIATION IMMINENT – enemy wave forming against your launch area
+                <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldAlert size={15} /> RETALIATION IMMINENT – enemy wave forming against your launch area
                 </div>
               )}
               {enemyInbound > 0 && (
-                <div style={{ color: '#ff5252', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>
-                  ⚠ {enemyInbound} enemy attack{enemyInbound > 1 ? 's' : ''} inbound
+                <div style={{ color: 'var(--red)', fontWeight: 700, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <AlertTriangle size={15} /> {enemyInbound} enemy attack{enemyInbound > 1 ? 's' : ''} inbound
                 </div>
               )}
               <h3 style={{ margin: '0 0 6px' }}>Active missions</h3>
@@ -469,17 +501,23 @@ export default function App() {
             top: 70,
             left: '50%',
             transform: 'translateX(-50%)',
-            background: 'rgba(240, 180, 41, 0.95)',
-            color: '#1a1a1a',
+            background: 'var(--amber)',
+            color: '#14100a',
             fontWeight: 'bold',
             padding: '6px 18px',
             borderRadius: 4,
             zIndex: 40,
             pointerEvents: 'none',
             fontSize: 14,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
           }}
         >
-          ⏸ PAUSED – simulation frozen (P / Start to resume)
+          <Pause size={15} /> PAUSED – simulation frozen (P / Start to resume)
         </div>
       )}
 

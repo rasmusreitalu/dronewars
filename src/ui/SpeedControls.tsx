@@ -1,3 +1,4 @@
+import { Pause, Play } from 'lucide-react'
 import { GameState, gameTimeString } from '../sim'
 
 interface Props {
@@ -12,24 +13,33 @@ export function SpeedControls({ state, onSpeed, onTogglePause }: Props) {
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <button data-focusable onClick={onTogglePause} title="Pause (P / Start)" disabled={!state.started}>
-        {state.paused ? '▶ Resume' : '⏸ Pause'}
+        {state.paused ? <Play size={13} /> : <Pause size={13} />}
+        {state.paused ? 'Resume' : 'Pause'}
       </button>
       {SPEEDS.map((s) => (
         <button
           key={s}
           data-focusable
           onClick={() => onSpeed(s)}
+          className="mono"
           style={{
-            fontWeight: state.speed === s && !state.paused ? 'bold' : 'normal',
-            outline: state.speed === s && !state.paused ? '2px solid #f0b429' : undefined,
+            padding: '6px 10px',
+            fontWeight: 700,
+            ...(state.speed === s && !state.paused
+              ? {
+                  borderColor: 'var(--amber)',
+                  color: 'var(--amber)',
+                  background: 'rgba(240, 180, 41, 0.08)',
+                }
+              : {}),
           }}
         >
           {s}x
         </button>
       ))}
-      <span style={{ marginLeft: 12, fontFamily: 'monospace', color: '#9ecfff' }}>
+      <span className="mono" style={{ marginLeft: 12, color: 'var(--blue)', fontSize: 14 }}>
         {gameTimeString(state)}
-        {state.paused ? ' (paused)' : ''}
+        {state.paused ? ' (PAUSED)' : ''}
       </span>
     </div>
   )

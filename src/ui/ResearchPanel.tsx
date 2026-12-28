@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Bomb, Factory, Flag, Gauge } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import {
   GameState,
   MAX_RESEARCH_LEVEL,
@@ -9,11 +11,11 @@ import {
 } from '../sim'
 import { GameStore } from '../game/store'
 
-const BRANCHES: { id: ResearchBranch; name: string; desc: string; icon: string }[] = [
-  { id: 'production', name: 'Faster production', desc: 'Build time -15% per level', icon: '🏭' },
-  { id: 'speed', name: 'Faster flight', desc: 'Asset speed +15% per level', icon: '💨' },
-  { id: 'payload', name: 'Bigger payload', desc: 'Damage +20% per level', icon: '💥' },
-  { id: 'fob', name: 'Extra FOB slot', desc: '+1 max FOB (3 → 4) · long research', icon: '🚩' },
+const BRANCHES: { id: ResearchBranch; name: string; desc: string; Icon: LucideIcon }[] = [
+  { id: 'production', name: 'Faster production', desc: 'Build time -15% per level', Icon: Factory },
+  { id: 'speed', name: 'Faster flight', desc: 'Asset speed +15% per level', Icon: Gauge },
+  { id: 'payload', name: 'Bigger payload', desc: 'Damage +20% per level', Icon: Bomb },
+  { id: 'fob', name: 'Extra FOB slot', desc: '+1 max FOB (3 → 4) · long research', Icon: Flag },
 ]
 
 interface Props {
@@ -51,7 +53,9 @@ export function ResearchPanel({ state, store }: Props) {
           const progress = isActive && cost > 0 ? Math.min(1, r.progress / cost) : 0
           return (
             <div key={b.id} style={{ border: '1px solid #2a3350', padding: 12, borderRadius: 6 }}>
-              <div style={{ fontSize: 22 }}>{b.icon}</div>
+              <div style={{ color: 'var(--amber)', marginBottom: 4 }}>
+                <b.Icon size={24} strokeWidth={1.8} />
+              </div>
               <strong>{b.name}</strong>
               <div style={{ fontSize: 12, color: '#8fa3c8', margin: '4px 0 8px' }}>{b.desc}</div>
               <div style={{ fontSize: 13 }}>
