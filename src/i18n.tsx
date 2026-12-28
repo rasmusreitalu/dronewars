@@ -679,7 +679,7 @@ type EventPattern = [RegExp, (m: RegExpMatchArray) => string]
 const EVENT_PATTERNS_ET: EventPattern[] = [
   [/^LAUNCH: (\d+)x (.+) → (.+) \((\d+) km, ETA (\d+) ticks\)$/, (m) => `KÄIVITATUD: ${m[1]}x ${m[2]} → ${m[3]} (${m[4]} km, ETA ${m[5]} ticki)`],
   [/^ABORTED: mission (\S+) recalled$/, (m) => `TÜHISTATUD: missioon ${m[1]} tagasi kutsutud`],
-  [/^ENEMY FOB detected: (.+) under construction near the front – strike it before it becomes operational!$/, (m) => `VAENLASE FOB tuvastatud: ${m[1]} ehitamisel rinde lähedal – ründa enne, kui see töökorra saab!`],
+  [/^ENEMY FOB detected: (.+) under construction near the front \(~(\d+)s\) – strike it before it becomes operational!$/, (m) => `VAENLASE FOB tuvastatud: ${m[1]} ehitamisel rinde lähedal (~${m[2]}s) – ründa enne, kui see töökorra saab!`],
   [/^ENEMY RETALIATION WAVE: (\d+) missions inbound to (.+)$/, (m) => `VAENLASE KÄTTEMAKSU LAINE: ${m[1]} missiooni teel sihtmärgile ${m[2]}`],
   [/^ENEMY ATTACK WAVE: (\d+) missions inbound to (.+)$/, (m) => `VAENLASE RÜNNAKULAINE: ${m[1]} missiooni teel sihtmärgile ${m[2]}`],
   [/^ENEMY ATTACK: (\d+)x (.+) inbound to (.+)$/, (m) => `VAENLASE RÜNNAK: ${m[1]}x ${m[2]} teel sihtmärgile ${m[3]}`],

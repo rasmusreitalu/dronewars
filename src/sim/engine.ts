@@ -113,7 +113,7 @@ function diffCfg(state: GameState): DifficultyConfig {
 // --- Vaenlase FOB-id ---------------------------------------------------------
 
 export const MAX_ENEMY_FOBS = 3 // samaaegselt aktiivsete vaenlase FOB-ide lagi
-export const ENEMY_FOB_BUILD_TICKS = 600 // ehitusaeg (60 s 1x kiirusel)
+export const ENEMY_FOB_BUILD_TICKS = 1800 // ehitusaeg (3 min 1x kiirusel) – piisav aken, et FOB-i saaks juba ehitamise ajal rünnata (lend võtab tavaliselt 2–4 min)
 const ENEMY_FOB_EVAL_TICKS = 600 // kui tihti AI ehitust kaalub
 const ENEMY_FOB_COOLDOWN = 1800 // kahe ehituse vaheline miinimumaeg
 const ENEMY_FOB_HP = 150
@@ -525,7 +525,7 @@ function tryBuildEnemyFOB(state: GameState): void {
   state.nextEnemyFobTick = state.tick + ENEMY_FOB_COOLDOWN
   addEvent(
     state,
-    `ENEMY FOB detected: ${target.name} under construction near the front – strike it before it becomes operational!`,
+    `ENEMY FOB detected: ${target.name} under construction near the front (~${Math.round((ENEMY_FOB_BUILD_TICKS * SIM_TICK_MS) / 1000)}s) – strike it before it becomes operational!`,
   )
 }
 

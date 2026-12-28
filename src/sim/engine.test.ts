@@ -15,6 +15,7 @@ import {
   planMission,
   placeFOB,
   relocateFOB,
+  routeDistance,
   tick,
 } from './engine'
 import { GameState, WORLD_H, borderX, frontX } from './types'
@@ -308,7 +309,7 @@ describe('enemy attacks', () => {
       if (t.kind === 'airfield') t.destroyed = true
     }
     s.nextEnemyFobTick = 0 // FOB-ehitus lubatud kohe
-    for (let i = 0; i < 1500; i++) tick(s)
+    for (let i = 0; i < 2600; i++) tick(s) // FOB valmib ~tick 2400 (ehitusaeg 1800)
     const fob = s.targets.find((t) => t.kind === 'fob')
     expect(fob).toBeTruthy()
     expect(fob!.buildTicks).toBe(0) // operatiivne
@@ -938,5 +939,43 @@ describe('kampaania lõpp (game over)', () => {
     }
     tick(s) // started = false → kontroll ei käivitu
     expect(s.gameOver).toBeNull()
+  })
+
+  it('ehitamisel vaenlase FOB-i saab rünnata ja hävitada (enne operatiivseks saamist)', () => {
+    const s = createInitialState(21)
+    s.started = true
+    // Sama struktuur, mille tryBuildEnemyFOB loob – FOB ehitamisel (buildTicks > 0)
+    const pos = { x: 1400, y: 800 }
+    const fobTarget = {
+      id: 'efob-test',
+      name: 'Enemy FOB Test',
+      kind: 'fob' as const,
+      pos,
+      hp: 1, // üks tabamus hävitab
+      maxHp: 150,
+      airDefense: 0,
+      zone: { x: pos.x, y: pos.y, radius: 100, strength: 0 },
+      destroyed: false,
+      buildTicks: 600, // veel ehitamisel
+      intel: { confidence: 0.3, lastUpdatedTick: 0, knownAirDefense: 0 },
+    }
+    s.targets.push(fobTarget)
+
+    const lance = s.droneTypes.find((d) => d.id === 'lance')!
+    const dist = routeDistance(s, fobTarget)
+    expect(dist).toBeLessThanOrEqual(lance.range)
+
+    const res = launchMission(s, fobTarget.id, 'lance', 3)
+    expect(res.ok).toBe(true)
+
+    const m = s.missions[s.missions.length - 1]
+    m.distanceFlown = m.routeLength
+    m.status = 'attacking'
+    m.attackTicksLeft = 1
+    m.dronesAlive = 3
+    tick(s)
+
+    expect(fobTarget.destroyed).toBe(true)
+    expect(s.events.some((e) => e.message.includes('TARGET DESTROYED'))).toBe(true)
   })
 })
