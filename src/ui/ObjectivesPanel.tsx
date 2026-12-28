@@ -46,6 +46,9 @@ export function ObjectivesPanel({ state }: { state: GameState }) {
           <span style={{ textDecoration: item.done ? 'line-through' : 'none' }}>{item.label}</span>
         </div>
       ))}
+      <p className="micro" style={{ margin: '6px 0 0', color: 'var(--text-faint)' }}>
+        Doctrine: AD early → FOBs forward → replace losses immediately
+      </p>
     </div>
   )
 }

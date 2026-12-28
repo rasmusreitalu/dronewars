@@ -45,6 +45,28 @@ export function AboutPopup({ onClose }: Props) {
           (destroy bridges, depots, HQs, airfields, enemy FOBs). Lose <strong>all 12 cities</strong>{' '}
           and the campaign fails. Watch the FRONT and CITIES counters in the nav bar.
         </p>
+        <h4 style={{ marginBottom: 6, marginTop: 14 }}>Command doctrine – the loop that wins</h4>
+        <ul style={{ marginTop: 0, paddingLeft: 20, fontSize: 13, color: 'var(--text-dim)' }}>
+          <li>
+            <strong>AD first</strong> – upgrade city air defenses to level 2–3 early; city AD
+            attrits every incoming enemy wave.
+          </li>
+          <li>
+            <strong>FOBs forward</strong> – build FOBs east of the front; short-range drones reach
+            far deeper from them.
+          </li>
+          <li>
+            <strong>Replace losses immediately</strong> – the enemy prioritizes your FOBs (no AA);
+            rebuild destroyed ones at once.
+          </li>
+          <li>
+            <strong>Move with the front</strong> – relocate FOBs east as the front advances.
+          </li>
+          <li>
+            <strong>Strike from FOBs</strong> – retaliation hits your launch area, so let the FOB
+            take the hit instead of your city.
+          </li>
+        </ul>
         <h4 style={{ marginBottom: 6 }}>Tech stack</h4>
         <ul className="mono" style={{ marginTop: 0, paddingLeft: 20, fontSize: 12, color: 'var(--text-dim)' }}>
           <li>Vite + TypeScript</li>

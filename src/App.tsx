@@ -66,7 +66,7 @@ export default function App() {
   const [gameOverDismissed, setGameOverDismissed] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
-      return !localStorage.getItem('dw_tutorial_v1')
+      return !localStorage.getItem('dw_tutorial_v2')
     } catch {
       return true
     }
@@ -175,7 +175,7 @@ export default function App() {
   // Tutorial briefing'u sulgemine (jäetakse meelde localStorage'sse)
   const dismissTutorial = () => {
     try {
-      localStorage.setItem('dw_tutorial_v1', '1')
+      localStorage.setItem('dw_tutorial_v2', '1')
     } catch {
       /* ignore */
     }
@@ -573,6 +573,15 @@ export default function App() {
                   </>
                 )}
               </button>
+              {state.started &&
+                !fobMode &&
+                activeFobCount < fobLimit &&
+                state.fobs.some((f) => f.destroyed) && (
+                  <div style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 6 }}>
+                    FOB lost – slot free ({activeFobCount}/{fobLimit}). Rebuild now to keep
+                    short-range reach; the enemy prioritizes FOBs.
+                  </div>
+                )}
               {fobMode && (
                 <div style={{ fontSize: 12, color: '#f0b429', marginBottom: 6 }}>
                   Click on the map in the green band east of the front line (within 400 km) to

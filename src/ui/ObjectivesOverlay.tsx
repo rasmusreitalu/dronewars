@@ -21,7 +21,7 @@ export function ObjectivesOverlay({ onStart, onExplore }: Props) {
         zIndex: 65,
       }}
     >
-      <div className="panel" style={{ maxWidth: 560, padding: '26px 30px' }}>
+      <div className="panel" style={{ maxWidth: 620, padding: '26px 30px' }}>
         <div className="panel-header" style={{ fontSize: 13 }}>
           <Target size={15} /> Mission briefing
         </div>
@@ -55,11 +55,50 @@ export function ObjectivesOverlay({ onStart, onExplore }: Props) {
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <Shield size={18} color="var(--amber)" style={{ flexShrink: 0, marginTop: 2 }} />
             <div style={{ fontSize: 14 }}>
-              <strong>3. Defend</strong> – build AD batteries, accelerate repairs (max 2 crews),
-              relocate FOBs as the front moves. The enemy builds its own FOBs near your weakest
-              cities – hunt them down.
+              <strong>3. Defend</strong> – follow the command doctrine below; it is what keeps your
+              cities alive.
             </div>
           </div>
+        </div>
+
+        {/* Strateegiline loop, millest uued mängijad (sh AI testijad) kipuvad
+            aru saama – kirjutatud selgelt lahti */}
+        <div
+          style={{
+            border: '1px solid var(--border)',
+            borderLeft: '3px solid var(--amber)',
+            padding: '10px 14px',
+            margin: '4px 0 14px',
+            background: 'rgba(240, 180, 41, 0.05)',
+          }}
+        >
+          <div className="micro" style={{ color: 'var(--amber)', marginBottom: 6 }}>
+            Command doctrine – the loop that wins
+          </div>
+          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--text-dim)' }}>
+            <li style={{ marginBottom: 4 }}>
+              <strong style={{ color: 'var(--text)' }}>AD first.</strong> Upgrade city air defenses
+              to level 2–3 early (click a city → Build AD). City AD attrits every incoming enemy
+              wave – skip this and cities fall fast.
+            </li>
+            <li style={{ marginBottom: 4 }}>
+              <strong style={{ color: 'var(--text)' }}>FOBs forward.</strong> Build FOBs east of
+              the front line – short-range drones reach far deeper when launching from them.
+            </li>
+            <li style={{ marginBottom: 4 }}>
+              <strong style={{ color: 'var(--text)' }}>Replace losses immediately.</strong> The
+              enemy prioritizes your FOBs (they have no AA). When one is destroyed, rebuild at
+              once – the Build FOB slot frees up.
+            </li>
+            <li style={{ marginBottom: 4 }}>
+              <strong style={{ color: 'var(--text)' }}>Move with the front.</strong> Relocate FOBs
+              east as the front advances, or they fall out of range.
+            </li>
+            <li>
+              <strong style={{ color: 'var(--text)' }}>Strike from FOBs.</strong> Retaliation hits
+              your launch area – launching from a FOB means the FOB takes the hit, not your city.
+            </li>
+          </ol>
         </div>
 
         <p className="mono" style={{ fontSize: 11, color: 'var(--text-faint)' }}>
