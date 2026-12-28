@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import {
   AD_BUILD_TICKS,
+  DIFFICULTY,
+  Difficulty,
   GameState,
   MAX_REPAIR_BOOSTS,
   MAX_RESEARCH_LEVEL,
@@ -38,10 +40,20 @@ export class GameStore {
   private lastFrameTime = 0
   private lastInteraction = 0 // performance.now() – auto-pausi taimer
 
-  constructor(seed: number) {
-    this.state = createInitialState(seed)
+  constructor(seed: number, difficulty: Difficulty = 'veteran') {
+    this.state = createInitialState(seed, difficulty)
     this.snapshot = { state: this.state, alpha: 0 }
     this.lastInteraction = performance.now()
+  }
+
+  // Raskusastme vahetamine ENNE kampaania algust – uuendab ka esimese
+  // rünnaku ajastust. Kampaania keskel muudatus rakendub järgmistele
+  // rünnakutele (config'i loetakse iga kord värskelt).
+  setDifficulty(d: Difficulty): void {
+    if (this.state.started) return
+    this.state.difficulty = d
+    this.state.nextEnemyAttackTick = DIFFICULTY[d].firstAttackTick
+    this.emit()
   }
 
   getSnapshot = (): GameSnapshot => this.snapshot
@@ -62,6 +74,13 @@ export class GameStore {
   // Kiirendus = dt * speed. Paus = tick'e EI tehta – ka tootmine, luure ja
   // missioonid seisavad, sest need kõik käivad tick'i sees.
   advance(dtMs: number): void {
+    if (this.state.gameOver) {
+      // Kampaania on lõppenud – sim on külmunud, pangas aega ei kogune
+      this.acc = 0
+      this.alpha = 0
+      this.emit()
+      return
+    }
     if (this.state.started && !this.state.paused) {
       // Auto-paus: kasutaja pole AUTO_PAUSE_MS jooksul ühtegi sisendit andnud
       if (performance.now() - this.lastInteraction > AUTO_PAUSE_MS) {
@@ -126,6 +145,7 @@ export class GameStore {
 
   // Kiirendatud remont: max MAX_REPAIR_BOOSTS asukohta korraga
   toggleRepairBoost(cityId: string): { ok: boolean; error?: string } {
+    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
     const city = this.state.cities.find((c) => c.id === cityId)
     if (!city) return { ok: false, error: 'City not found' }
     if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot be repaired' }
@@ -143,6 +163,7 @@ export class GameStore {
 
   // AD patarei ehitamine linna (võtab aega, max tase)
   buildAD(cityId: string): { ok: boolean; error?: string } {
+    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
     const city = this.state.cities.find((c) => c.id === cityId)
     if (!city) return { ok: false, error: 'City not found' }
     if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot build AD' }
@@ -155,6 +176,7 @@ export class GameStore {
 
   // R&D: käivita uurimus (korraga üks, max tase)
   startResearch(branch: ResearchBranch): { ok: boolean; error?: string } {
+    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
     const r = this.state.research
     if (r.active) return { ok: false, error: 'Research already in progress' }
     if (r.levels[branch] >= MAX_RESEARCH_LEVEL[branch]) return { ok: false, error: 'Already at max level' }

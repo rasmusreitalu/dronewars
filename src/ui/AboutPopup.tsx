@@ -40,6 +40,11 @@ export function AboutPopup({ onClose }: Props) {
           drones fly on the strategic map, defend your cities – and push the front line east,
           one destroyed target at a time.
         </p>
+        <p style={{ color: 'var(--amber)', fontSize: 13 }}>
+          <strong>Objective:</strong> push the front line <strong>+600 km</strong> east to win
+          (destroy bridges, depots, HQs, airfields, enemy FOBs). Lose <strong>all 12 cities</strong>{' '}
+          and the campaign fails. Watch the FRONT and CITIES counters in the nav bar.
+        </p>
         <h4 style={{ marginBottom: 6 }}>Tech stack</h4>
         <ul className="mono" style={{ marginTop: 0, paddingLeft: 20, fontSize: 12, color: 'var(--text-dim)' }}>
           <li>Vite + TypeScript</li>

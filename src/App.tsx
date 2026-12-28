@@ -12,11 +12,14 @@ import { OperationsPanel } from './ui/OperationsPanel'
 import { SpeedControls } from './ui/SpeedControls'
 import { AboutPopup } from './ui/AboutPopup'
 import { ResearchPanel } from './ui/ResearchPanel'
-import { FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
+import { DIFFICULTY, FOB_BUILD_TICKS, SIM_TICK_MS, maxFobs } from './sim'
+import type { Difficulty } from './sim'
 import {
   AlertTriangle,
+  Building2,
   Clock,
   Crosshair,
+  Flag,
   FlaskConical,
   Info,
   Map as MapIcon,
@@ -29,10 +32,16 @@ import {
   Rocket,
   Send,
   ShieldAlert,
+  Skull,
+  Trophy,
   X,
 } from 'lucide-react'
+import { GameOverOverlay } from './ui/GameOverOverlay'
+import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
+import { ObjectivesPanel } from './ui/ObjectivesPanel'
+import { CitiesPanel } from './ui/CitiesPanel'
 
-type Tab = 'map' | 'command' | 'rnd'
+type Tab = 'map' | 'command' | 'rnd' | 'cities'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -40,6 +49,10 @@ export default function App() {
   const [store, setStore] = useState(() => new GameStore(Math.floor(Math.random() * 1e9)))
   const { state, alpha } = useGameSnapshot(store)
   useGameLoop(store)
+
+  // Raskusaste + seed (enne kampaania algust muudetavad; seed kordab kaarti)
+  const [difficulty, setDifficulty] = useState<Difficulty>('veteran')
+  const [seedInput, setSeedInput] = useState('')
 
   const [tab, setTab] = useState<Tab>('map')
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
@@ -50,6 +63,14 @@ export default function App() {
   const [fobError, setFobError] = useState<string | null>(null)
   const [selectedFobId, setSelectedFobId] = useState<string | null>(null)
   const [relocatingFobId, setRelocatingFobId] = useState<string | null>(null)
+  const [gameOverDismissed, setGameOverDismissed] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return !localStorage.getItem('dw_tutorial_v1')
+    } catch {
+      return true
+    }
+  })
   const shownMissionsRef = useRef<Set<string>>(new Set())
 
   // Ava 3D vaade automaatselt, kui missioon jõuab rünnakufaasi
@@ -102,7 +123,12 @@ export default function App() {
   // Uus stsenaarium: uus seed → uus kaart, linnad, sihtmärgid. Praegune progress
   // läheb kaotsi. Aeg on külmutatud, kuni mängija vajutab Start campaign.
   const newScenario = () => {
-    setStore(new GameStore(Math.floor(Math.random() * 1e9)))
+    const parsed = Number(seedInput)
+    const seed =
+      seedInput.trim() !== '' && Number.isFinite(parsed)
+        ? Math.abs(Math.floor(parsed))
+        : Math.floor(Math.random() * 1e9)
+    setStore(new GameStore(seed, difficulty))
     setSelectedTargetId(null)
     setSelectedCityId(null)
     setAttackMissionId(null)
@@ -111,6 +137,7 @@ export default function App() {
     setFobError(null)
     setSelectedFobId(null)
     setRelocatingFobId(null)
+    setGameOverDismissed(false)
     shownMissionsRef.current.clear()
   }
 
@@ -143,6 +170,17 @@ export default function App() {
   const activeFobCount = state.fobs.filter((f) => !f.destroyed).length
   const fobLimit = maxFobs(state)
   const fobBuildSeconds = Math.round((FOB_BUILD_TICKS * SIM_TICK_MS) / 1000)
+  const citiesHeld = state.cities.filter((c) => !c.destroyed).length
+
+  // Tutorial briefing'u sulgemine (jäetakse meelde localStorage'sse)
+  const dismissTutorial = () => {
+    try {
+      localStorage.setItem('dw_tutorial_v1', '1')
+    } catch {
+      /* ignore */
+    }
+    setTutorialOpen(false)
+  }
 
   const onAction = useCallback(
     (action: GameAction) => {
@@ -164,8 +202,16 @@ export default function App() {
           confirmFocus()
           break
         case 'cancel':
+          if (tutorialOpen && !state.started) {
+            dismissTutorial()
+            break
+          }
           if (aboutOpen) {
             setAboutOpen(false)
+            break
+          }
+          if (state.gameOver && !gameOverDismissed) {
+            setGameOverDismissed(true)
             break
           }
           if (attackMissionId) setAttackMissionId(null)
@@ -185,7 +231,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, attackMissionId, aboutOpen],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen],
   )
 
   useGameInput({ onAction })
@@ -230,6 +276,38 @@ export default function App() {
           <span className="logo-version">v0.1</span>
         </h1>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label
+            style={{ display: 'flex', alignItems: 'center', gap: 4 }}
+            title={`Difficulty – enemy aggression. Recruit: grace period ${Math.round(DIFFICULTY.recruit.graceTicks / 10)}s, rarer attacks. Commander: relentless.`}
+          >
+            <span className="micro">Difficulty</span>
+            <select
+              data-focusable
+              value={difficulty}
+              disabled={state.started}
+              onChange={(e) => {
+                const d = e.target.value as Difficulty
+                setDifficulty(d)
+                store.setDifficulty(d)
+              }}
+              style={{ fontSize: 11, padding: '2px 4px' }}
+            >
+              <option value="recruit">Recruit</option>
+              <option value="veteran">Veteran</option>
+              <option value="commander">Commander</option>
+            </select>
+          </label>
+          <input
+            data-focusable
+            type="text"
+            inputMode="numeric"
+            placeholder="Seed (optional)"
+            title="Map seed – same seed = same map. Enter a number, then New scenario. Empty = random."
+            value={seedInput}
+            disabled={state.started}
+            onChange={(e) => setSeedInput(e.target.value)}
+            style={{ width: 110, fontSize: 11, padding: '3px 6px' }}
+          />
           {!state.started && (
             <button
               data-focusable
@@ -281,6 +359,13 @@ export default function App() {
         >
           <FlaskConical size={15} /> R&D
         </button>
+        <button
+          data-focusable
+          className={`tab ${tab === 'cities' ? 'active' : ''}`}
+          onClick={() => setTab('cities')}
+        >
+          <Building2 size={15} /> Cities
+        </button>
         <span
           style={{
             marginLeft: 'auto',
@@ -289,6 +374,29 @@ export default function App() {
             alignItems: 'center',
           }}
         >
+          <span
+            className="micro"
+            title="WIN: push the front line 600 km east (destroy bridges, depots, HQs, airfields, enemy FOBs)"
+            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Flag size={14} color="var(--amber)" />
+            <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
+              FRONT +{state.frontShift}/600
+            </span>
+          </span>
+          <span
+            className="micro"
+            title="LOSE: all 12 cities destroyed ends the campaign"
+            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Building2 size={14} color={citiesHeld <= 3 ? 'var(--red)' : 'var(--blue)'} />
+            <span
+              className="mono"
+              style={{ fontSize: 13, color: citiesHeld <= 3 ? 'var(--red)' : 'var(--text)' }}
+            >
+              CITIES {citiesHeld}/12
+            </span>
+          </span>
           <span
             title={catTitle('Short-range drones (≤1000 km)', shortList)}
             style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
@@ -329,16 +437,7 @@ export default function App() {
         </div>
       )}
 
-      <main
-        style={{
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: tab === 'map' ? '1fr 340px' : '1fr',
-          gap: 12,
-          padding: 12,
-          overflow: 'hidden',
-        }}
-      >
+      <main className={tab === 'map' ? 'main-grid with-sidebar' : 'main-grid'}>
         <div style={{ overflow: 'auto' }}>
           {tab === 'map' ? (
             <MapView
@@ -379,15 +478,29 @@ export default function App() {
               }}
               onShow3D={(id) => setAttackMissionId(id)}
             />
-          ) : (
+          ) : tab === 'rnd' ? (
             <ResearchPanel state={state} store={store} />
+          ) : (
+            <CitiesPanel
+              state={state}
+              onSelectCity={(id) => {
+                setSelectedCityId(id)
+                setSelectedTargetId(null)
+                setSelectedFobId(null)
+                setTab('command')
+              }}
+            />
           )}
         </div>
         {tab === 'map' && (
-          <aside style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}>
+          <aside
+          className="sidebar"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+        >
             <div style={{ flex: 1, overflow: 'hidden', minHeight: 200 }}>
               <EventLog state={state} />
             </div>
+            <ObjectivesPanel state={state} />
             <div style={{ maxHeight: 280, overflowY: 'auto' }}>
               {selectedFob && (
                 <div className="panel" style={{ marginBottom: 6, padding: 10 }}>
@@ -492,7 +605,52 @@ export default function App() {
         )}
       </main>
 
+      {tutorialOpen && !state.started && !state.gameOver && (
+        <ObjectivesOverlay
+          onStart={() => {
+            store.startCampaign()
+            dismissTutorial()
+          }}
+          onExplore={dismissTutorial}
+        />
+      )}
+
       {aboutOpen && <AboutPopup onClose={() => setAboutOpen(false)} />}
+
+      {state.gameOver && !gameOverDismissed && (
+        <GameOverOverlay
+          state={state}
+          onNewScenario={newScenario}
+          onClose={() => setGameOverDismissed(true)}
+        />
+      )}
+
+      {state.gameOver && gameOverDismissed && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 70,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: state.gameOver === 'victory' ? 'var(--amber)' : 'var(--red)',
+            color: state.gameOver === 'victory' ? '#14100a' : '#fff',
+            fontWeight: 'bold',
+            padding: '6px 18px',
+            zIndex: 40,
+            pointerEvents: 'none',
+            fontSize: 14,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
+          }}
+        >
+          {state.gameOver === 'victory' ? <Trophy size={15} /> : <Skull size={15} />}
+          Campaign over – {state.gameOver === 'victory' ? 'victory' : 'defeat'} · New scenario to restart
+        </div>
+      )}
 
       {state.started && state.paused && (
         <div

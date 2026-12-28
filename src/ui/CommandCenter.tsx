@@ -12,7 +12,7 @@ import {
   Waves,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { GameState, SIM_TICK_MS, TARGET_KIND_LABEL, TargetKind, planMission } from '../sim'
+import { GameState, SIM_TICK_MS, TARGET_KIND_LABEL, TargetKind, planMission, routeDistance } from '../sim'
 import { GameStore } from '../game/store'
 import { OperationsPanel } from './OperationsPanel'
 import { CityPanel } from './CityPanel'
@@ -45,6 +45,25 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
   const [droneTypeId, setDroneTypeId] = useState(state.droneTypes[0].id)
   const [count, setCount] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  // Target list filters (Dot'i tagasiside: 40 objekti nimekiri vajab filtreid/sortimist)
+  const [kindFilter, setKindFilter] = useState<'all' | TargetKind>('all')
+  const [search, setSearch] = useState('')
+  const [sortBy, setSortBy] = useState<'name' | 'distance' | 'hp'>('name')
+  const [inRangeOnly, setInRangeOnly] = useState(false)
+
+  // Kaugus igast sihtmärgist lähimast stardipunktist (ühekordne arvutus render'i kohta)
+  const distances = new Map(state.targets.map((t) => [t.id, routeDistance(state, t)]))
+  const maxRange = Math.max(...state.droneTypes.map((dt) => dt.range))
+  const kinds = Array.from(new Set(state.targets.map((t) => t.kind)))
+  const filteredTargets = state.targets
+    .filter((t) => kindFilter === 'all' || t.kind === kindFilter)
+    .filter((t) => search.trim() === '' || t.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((t) => !inRangeOnly || (distances.get(t.id) ?? Infinity) <= maxRange)
+    .sort((a, b) => {
+      if (sortBy === 'distance') return (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0)
+      if (sortBy === 'hp') return a.hp / a.maxHp - b.hp / b.maxHp
+      return a.name.localeCompare(b.name)
+    })
 
   const target = state.targets.find((t) => t.id === selectedTargetId) ?? null
   const city = state.cities.find((c) => c.id === selectedCityId) ?? null
@@ -88,11 +107,82 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
         <div className="panel-header">
           <Crosshair size={13} /> Enemy targets behind the lines
           <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 10 }}>
-            {state.targets.filter((t) => !t.destroyed).length}/{state.targets.length}
+            {filteredTargets.filter((t) => !t.destroyed).length}/{state.targets.length}
           </span>
         </div>
+        {/* Kind filter chips */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+          <button
+            data-focusable
+            onClick={() => setKindFilter('all')}
+            style={{
+              fontSize: 10,
+              padding: '2px 8px',
+              background: kindFilter === 'all' ? 'var(--amber)' : 'var(--bg-panel-2)',
+              color: kindFilter === 'all' ? '#14100a' : 'var(--text-dim)',
+            }}
+          >
+            All
+          </button>
+          {kinds.map((k) => (
+            <button
+              key={k}
+              data-focusable
+              onClick={() => setKindFilter(kindFilter === k ? 'all' : k)}
+              title={TARGET_KIND_LABEL[k]}
+              style={{
+                fontSize: 10,
+                padding: '2px 8px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: kindFilter === k ? 'var(--amber)' : 'var(--bg-panel-2)',
+                color: kindFilter === k ? '#14100a' : 'var(--text-dim)',
+              }}
+            >
+              <KindIcon kind={k} color={kindFilter === k ? '#14100a' : 'var(--text-dim)'} />
+              {TARGET_KIND_LABEL[k]}
+            </button>
+          ))}
+        </div>
+        {/* Search + sort + in-range toggle */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+          <input
+            data-focusable
+            type="text"
+            placeholder="Search name…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ flex: 1, minWidth: 0, fontSize: 12, padding: '3px 8px' }}
+          />
+          <select
+            data-focusable
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            style={{ fontSize: 11, padding: '3px 4px' }}
+            title="Sort targets"
+          >
+            <option value="name">A–Z</option>
+            <option value="distance">Distance</option>
+            <option value="hp">HP %</option>
+          </select>
+          <button
+            data-focusable
+            onClick={() => setInRangeOnly((v) => !v)}
+            title={`Only targets within range of some asset (max ${maxRange} km)`}
+            style={{
+              fontSize: 10,
+              padding: '3px 8px',
+              whiteSpace: 'nowrap',
+              background: inRangeOnly ? 'var(--green)' : 'var(--bg-panel-2)',
+              color: inRangeOnly ? '#0a140e' : 'var(--text-dim)',
+            }}
+          >
+            In range
+          </button>
+        </div>
         <div style={{ overflowY: 'auto', maxHeight: 560 }}>
-          {state.targets.map((t) => (
+          {filteredTargets.map((t) => (
             <div
               key={t.id}
               data-focusable
@@ -139,8 +229,8 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
                 </span>
               </div>
               <div className="mono" style={{ fontSize: 11, color: 'var(--text-dim)', margin: '2px 0 4px' }}>
-                HP {Math.round(t.hp)}/{t.maxHp} · AD est {Math.round(t.intel.knownAirDefense * 100)}% · intel{' '}
-                {Math.round(t.intel.confidence * 100)}%
+                HP {Math.round(t.hp)}/{t.maxHp} · {Math.round(distances.get(t.id) ?? 0)} km · AD est{' '}
+                {Math.round(t.intel.knownAirDefense * 100)}% · intel {Math.round(t.intel.confidence * 100)}%
               </div>
               <div className="bar" style={{ height: 4 }}>
                 <div

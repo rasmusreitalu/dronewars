@@ -229,3 +229,24 @@ describe('GameStore repair crew & auto-pause', () => {
     expect(fob.constructionTicks).toBeGreaterThan(0) // läheb uuesti "ehitusse"
   })
 })
+
+describe('GameStore game over', () => {
+  it('pärast defeat’i advance ei tiksu ja tegevused on blokeeritud', () => {
+    const store = new GameStore(77)
+    store.startCampaign()
+    const s = store.getSnapshot().state
+    for (const c of s.cities) {
+      c.hp = 0
+      c.destroyed = true
+    }
+    store.advance(100) // 1 tick → defeat tuvastatakse
+    expect(s.gameOver).toBe('defeat')
+
+    const t0 = s.tick
+    store.advance(1000)
+    expect(s.tick).toBe(t0) // sim külmunud
+    expect(store.launch(s.targets[0].id, 'lance', 1).ok).toBe(false)
+    expect(store.startResearch('speed').ok).toBe(false)
+    expect(store.buildAD(s.cities[0].id).ok).toBe(false)
+  })
+})

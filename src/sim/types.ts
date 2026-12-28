@@ -122,6 +122,10 @@ export interface GameEvent {
 
 export type ResearchBranch = 'production' | 'speed' | 'payload' | 'fob'
 
+export type GameOverStatus = 'victory' | 'defeat'
+
+export type Difficulty = 'recruit' | 'veteran' | 'commander'
+
 export interface ResearchState {
   levels: Record<ResearchBranch, number> // 0..MAX_RESEARCH_LEVEL
   active: ResearchBranch | null // korraga üks uurimus
@@ -161,6 +165,8 @@ export interface GameState {
   enemyTier: number // vaenlase eskaleerumise tase (ajas kasvab)
   retaliation: { tick: number; originPos: Vec2 } | null // kättemaksu laine: ajastus + rünnaku lähtekoht
   nextEnemyFobTick: number // millal vaenlase AI järgmine kord FOB-ehitust kaalub
+  gameOver: GameOverStatus | null // 'victory' (rinne +600 km) / 'defeat' (kõik linnad kaotatud)
+  difficulty: Difficulty // raskusaste – määrab vaenlase AI agressiivsuse (DIFFICULTY config)
 }
 
 export const TARGET_KIND_LABEL: Record<TargetKind, string> = {

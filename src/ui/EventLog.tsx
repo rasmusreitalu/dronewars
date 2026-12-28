@@ -1,5 +1,5 @@
 import { ScrollText } from 'lucide-react'
-import { GameState } from '../sim'
+import { GameState, formatGameTime } from '../sim'
 
 export function EventLog({ state }: { state: GameState }) {
   const events = state.events.slice(-40).reverse()
@@ -38,7 +38,7 @@ export function EventLog({ state }: { state: GameState }) {
                 lineHeight: 1.35,
               }}
             >
-              <span style={{ color: 'var(--text-faint)' }}>[{e.tick}]</span> {msg}
+              <span style={{ color: 'var(--text-faint)' }}>[{formatGameTime(e.tick)}]</span> {msg}
             </div>
           )
         })}

@@ -658,7 +658,7 @@ describe('FOB', () => {
   it('max 3 FOBs', () => {
     const s = createInitialState(88)
     s.started = true
-    for (const c of s.cities) c.destroyed = true // et linnade vahemaa ei segaks
+    for (const c of s.cities) c.pos = { x: 100, y: 100 } // linnad nurka: vahemaa ei sega JA defeat'i ei teki
     const place = (yy: number) => placeFOB(s, frontX(s.map.front, yy, s.frontShift) + 100, yy)
     expect(place(500).ok).toBe(true)
     expect(place(700).ok).toBe(true)
@@ -776,7 +776,7 @@ describe('extra FOB R&D', () => {
   it('fob haru uurimus avab neljanda FOB koha (pika arendusajaga)', () => {
     const s = createInitialState(88)
     s.started = true
-    for (const c of s.cities) c.destroyed = true // et linnade vahemaa ei segaks
+    for (const c of s.cities) c.pos = { x: 100, y: 100 } // linnad nurka: vahemaa ei sega JA defeat'i ei teki
     const place = (yy: number) => placeFOB(s, frontX(s.map.front, yy, s.frontShift) + 100, yy)
     expect(maxFobs(s)).toBe(3)
     expect(place(500).ok).toBe(true)
@@ -865,5 +865,61 @@ describe('vaenlase nutikam AI: FOB prioriteet, lained, kättemaks', () => {
     const tgtCity = s.cities.find((c) => c.id === em[0].targetId)
     expect(tgtCity).toBeTruthy()
     expect(Math.hypot(tgtCity!.pos.x - origin.x, tgtCity!.pos.y - origin.y)).toBeLessThan(300)
+  })
+})
+
+describe('kampaania lõpp (game over)', () => {
+  it('kõik linnad kaotatud → defeat, sim külmub, missioone ei saa käivitada', () => {
+    const s = createInitialState(77)
+    s.started = true
+    for (const c of s.cities) {
+      c.hp = 0
+      c.destroyed = true
+    }
+    tick(s)
+    expect(s.gameOver).toBe('defeat')
+    expect(s.events.some((e) => e.message.includes('CAMPAIGN FAILED'))).toBe(true)
+
+    const t0 = s.tick
+    for (let i = 0; i < 100; i++) tick(s)
+    expect(s.tick).toBe(t0) // sim on täielikult külmunud
+
+    const target = s.targets.find((t) => !t.destroyed)!
+    expect(launchMission(s, target.id, 'lance', 1).ok).toBe(false) // kampaania on läbi
+    expect(placeFOB(s, 1500, 500).ok).toBe(false)
+  })
+
+  it('rindejoon jõuab 600 km → victory', () => {
+    const s = createInitialState(66)
+    s.started = true
+    s.frontShift = 595
+    const lance = s.droneTypes.find((d) => d.id === 'lance')!
+    const target = s.targets
+      .filter((t) => t.kind === 'airfield' && !t.destroyed)
+      .sort((a, b) => planMission(s, a, lance).distance - planMission(s, b, lance).distance)[0]
+    target.hp = 1
+    target.airDefense = 0
+    const res = launchMission(s, target.id, 'lance', 3)
+    expect(res.ok).toBe(true)
+    const m = s.missions[s.missions.length - 1]
+    m.distanceFlown = m.routeLength
+    m.status = 'attacking'
+    m.attackTicksLeft = 1
+    m.dronesAlive = 3
+    tick(s)
+    expect(target.destroyed).toBe(true)
+    expect(s.frontShift).toBe(600) // +50 capped at 600
+    expect(s.gameOver).toBe('victory')
+    expect(s.events.some((e) => e.message.includes('VICTORY'))).toBe(true)
+  })
+
+  it('enne kampaania algust game over’i ei teki', () => {
+    const s = createInitialState(77)
+    for (const c of s.cities) {
+      c.hp = 0
+      c.destroyed = true
+    }
+    tick(s) // started = false → kontroll ei käivitu
+    expect(s.gameOver).toBeNull()
   })
 })

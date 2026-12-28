@@ -96,6 +96,29 @@ h4 {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Layout ----------------------------------------------------------------- */
+.main-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+}
+.main-grid.with-sidebar {
+  grid-template-columns: 1fr 340px;
+}
+@media (max-width: 1100px) {
+  .main-grid.with-sidebar {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .main-grid.with-sidebar .sidebar {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 /* --- Nupud ----------------------------------------------------------------- */
 
 button {

@@ -1,6 +1,7 @@
 import { createRng, nextRandom, range } from './rng'
 import {
   City,
+  Difficulty,
   DroneType,
   FOB,
   GameState,
@@ -47,11 +48,67 @@ export const ENEMY_ATTACK_INTERVAL_MAX = 1200
 /** Kättemaksu viivitus tick'ides pärast mängija sihtmärgi hävitamist (300 = 30 s 1x). */
 export const RETALIATION_DELAY_TICKS = 300
 
-/** Kui FOB-e on, kui suur osa rünnakutest sihib FOB-i (kaitseta sihtmärk). */
-const FOB_TARGET_CHANCE = 0.6
+// --- Raskusastmed ------------------------------------------------------------
+// Veteran = senine käitumine (ülal eksporditud konstandid on tema aliased,
+// et olemasolevad testid ja live balanced püsiksid). Recruit on algajale
+// (grace periood + harvemad/laiemad rünnakud), commander on karmim.
 
-/** Kui suur osa tavarünnakutest tuleb lainena (2 missiooni sama sihtmärgi pihta). */
-const NORMAL_WAVE_CHANCE = 0.25
+export interface DifficultyConfig {
+  firstAttackTick: number // esimese vaenlase rünnaku tick
+  intervalMin: number // rünnakute vahemik min
+  intervalMax: number // rünnakute vahemik max
+  waveChance: number // tõenäosus, et tavarünnak tuleb lainena (2 missiooni)
+  retaliationDelay: number // kättemaksu viivitus tick'ides
+  fobTargetChance: number // kui suur osa rünnakutest sihib mängija FOB-i
+  graceTicks: number // enne seda tick'i pole laineid ega kättemaksu (algaja kaitse)
+  fobAirfieldThreshold: number // vaenlane ehitab FOB-i, kui lennuvälju <= see arv
+  fobRandomChance: number // juhusliku FOB-ehituse tõenäosus
+  fobRandomMaxAirfields: number // juhuslik ehitus võimalik, kui lennuvälju <= see
+}
+
+export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
+  recruit: {
+    firstAttackTick: 1350,
+    intervalMin: 900,
+    intervalMax: 1800,
+    waveChance: 0.1,
+    retaliationDelay: 600,
+    fobTargetChance: 0.35,
+    graceTicks: 3600, // 6 min 1x – rahulik algus
+    fobAirfieldThreshold: 1,
+    fobRandomChance: 0.1,
+    fobRandomMaxAirfields: 2,
+  },
+  veteran: {
+    firstAttackTick: FIRST_ENEMY_ATTACK_TICK,
+    intervalMin: ENEMY_ATTACK_INTERVAL_MIN,
+    intervalMax: ENEMY_ATTACK_INTERVAL_MAX,
+    waveChance: 0.25,
+    retaliationDelay: RETALIATION_DELAY_TICKS,
+    fobTargetChance: 0.6,
+    graceTicks: 0, // senine käitumine – ilma grace'ta
+    fobAirfieldThreshold: 2,
+    fobRandomChance: 0.25,
+    fobRandomMaxAirfields: 4,
+  },
+  commander: {
+    firstAttackTick: 600,
+    intervalMin: 450,
+    intervalMax: 900,
+    waveChance: 0.4,
+    retaliationDelay: 180,
+    fobTargetChance: 0.75,
+    graceTicks: 0,
+    fobAirfieldThreshold: 3,
+    fobRandomChance: 0.4,
+    fobRandomMaxAirfields: 5,
+  },
+}
+
+/** Aktiivse raskusastme config (fallback veteran). */
+function diffCfg(state: GameState): DifficultyConfig {
+  return DIFFICULTY[state.difficulty] ?? DIFFICULTY.veteran
+}
 
 // --- Vaenlase FOB-id ---------------------------------------------------------
 
@@ -148,7 +205,7 @@ export const ENEMY_TIER_MAX = 5
 // Oleku loomine
 // ---------------------------------------------------------------------------
 
-export function createInitialState(seed: number = 42): GameState {
+export function createInitialState(seed: number = 42, difficulty: Difficulty = 'veteran'): GameState {
   const { map, cities, targets } = generateWorld(seed)
   const droneTypes = DRONE_TYPES.map((d) => ({ ...d }))
   return {
@@ -167,13 +224,15 @@ export function createInitialState(seed: number = 42): GameState {
     paused: false,
     started: false,
     nextId: 1,
-    nextEnemyAttackTick: FIRST_ENEMY_ATTACK_TICK,
+    nextEnemyAttackTick: DIFFICULTY[difficulty].firstAttackTick,
     frontShift: 0,
     research: { levels: { production: 0, speed: 0, payload: 0, fob: 0 }, active: null, progress: 0 },
     fobs: [],
     enemyTier: 0,
     retaliation: null,
     nextEnemyFobTick: 1200,
+    gameOver: null,
+    difficulty,
   }
 }
 
@@ -296,6 +355,11 @@ export function planMission(
   return { distance: length, etaTicks, risk }
 }
 
+/** Kergekaaluline teekonna pikkus (ilma riskianalüüsita) – nimekirjade sorteerimiseks. */
+export function routeDistance(state: GameState, target: Target): number {
+  return buildRoute(state, target).length
+}
+
 // ---------------------------------------------------------------------------
 // Missioonid
 // ---------------------------------------------------------------------------
@@ -306,6 +370,7 @@ export function launchMission(
   droneTypeId: string,
   count: number,
 ): { ok: boolean; error?: string; missionId?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
   const target = state.targets.find((t) => t.id === targetId)
   if (!target) return { ok: false, error: 'Target not found' }
   if (target.destroyed) return { ok: false, error: 'Target already destroyed' }
@@ -423,7 +488,10 @@ function tryBuildEnemyFOB(state: GameState): void {
   const airfieldsLeft = state.targets.filter((t) => t.kind === 'airfield' && !t.destroyed).length
   const enemyFobs = state.targets.filter((t) => t.kind === 'fob' && !t.destroyed)
   if (enemyFobs.length >= MAX_ENEMY_FOBS) return
-  const shouldBuild = airfieldsLeft <= 2 || (airfieldsLeft <= 4 && nextRandom(state.rng) < 0.25)
+  const cfg = diffCfg(state)
+  const shouldBuild =
+    airfieldsLeft <= cfg.fobAirfieldThreshold ||
+    (airfieldsLeft <= cfg.fobRandomMaxAirfields && nextRandom(state.rng) < cfg.fobRandomChance)
   if (!shouldBuild) return
   const pos = findSmartEnemyFobSpot(state)
   if (!pos) return
@@ -467,6 +535,7 @@ interface EnemyAttackOpts {
  * - kättemaks (originPos): laine, mis sihib mängija rünnaku lähtekohta
  */
 function launchEnemyAttack(state: GameState, opts?: EnemyAttackOpts): void {
+  const cfg = diffCfg(state)
   const airfields = state.targets.filter((t) => t.kind === 'airfield' && !t.destroyed)
   const enemyFobOrigins = state.targets.filter(
     (t) => t.kind === 'fob' && !t.destroyed && t.buildTicks === 0,
@@ -497,7 +566,7 @@ function launchEnemyAttack(state: GameState, opts?: EnemyAttackOpts): void {
     tgt = best
   } else {
     const wantFob =
-      fobs.length > 0 && (cities.length === 0 || nextRandom(state.rng) < FOB_TARGET_CHANCE)
+      fobs.length > 0 && (cities.length === 0 || nextRandom(state.rng) < cfg.fobTargetChance)
     if (wantFob) {
       const f = fobs[Math.floor(nextRandom(state.rng) * fobs.length)]
       tgt = { id: f.id, name: f.name, pos: f.pos }
@@ -508,10 +577,12 @@ function launchEnemyAttack(state: GameState, opts?: EnemyAttackOpts): void {
   }
 
   // --- Laine suurus ---
+  // Grace perioodil (algaja kaitse) tavarünnakud.laineid ei tule; RNG järjekord
+  // jääb samaks, et veteran'i determinism ei muutuks.
   const isRetaliation = opts?.originPos !== undefined
   const waveSize = isRetaliation
     ? 2 + Math.floor(nextRandom(state.rng) * 2) // kättemaks: 2–3 missiooni
-    : nextRandom(state.rng) < NORMAL_WAVE_CHANCE
+    : nextRandom(state.rng) < cfg.waveChance && state.tick >= cfg.graceTicks
       ? 2
       : 1
 
@@ -559,8 +630,8 @@ function launchEnemyAttack(state: GameState, opts?: EnemyAttackOpts): void {
   if (!isRetaliation) {
     state.nextEnemyAttackTick =
       state.tick +
-      ENEMY_ATTACK_INTERVAL_MIN +
-      Math.floor(nextRandom(state.rng) * (ENEMY_ATTACK_INTERVAL_MAX - ENEMY_ATTACK_INTERVAL_MIN))
+      cfg.intervalMin +
+      Math.floor(nextRandom(state.rng) * (cfg.intervalMax - cfg.intervalMin))
   }
 }
 
@@ -623,6 +694,7 @@ function validateFOBSpot(
  * FOB-idest/linnadest, max maxFobs(state) tükki. FOB-il pole AA-võimekust.
  */
 export function placeFOB(state: GameState, x: number, y: number): { ok: boolean; error?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
   if (!state.started) return { ok: false, error: 'Start the campaign first' }
   const active = state.fobs.filter((f) => !f.destroyed)
   if (active.length >= maxFobs(state))
@@ -653,6 +725,7 @@ export function relocateFOB(
   x: number,
   y: number,
 ): { ok: boolean; error?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
   if (!state.started) return { ok: false, error: 'Start the campaign first' }
   const fob = state.fobs.find((f) => f.id === fobId)
   if (!fob) return { ok: false, error: 'FOB not found' }
@@ -675,6 +748,7 @@ export function relocateFOB(
 // ---------------------------------------------------------------------------
 
 export function tick(state: GameState): void {
+  if (state.gameOver) return // kampaania on lõppenud – sim külmub täielikult
   state.tick++
 
   // --- Passiivne tootmine -------------------------------------------------
@@ -897,11 +971,16 @@ export function tick(state: GameState): void {
           target.destroyed = true
           addEvent(state, `TARGET DESTROYED: ${target.name} (mission ${m.id})`)
           // Kättemaks: vaenlane jälitab rünnaku lähtekohta ja saadab laine
-          if (!state.retaliation || state.tick + RETALIATION_DELAY_TICKS < state.retaliation.tick) {
-            state.retaliation = { tick: state.tick + RETALIATION_DELAY_TICKS, originPos: m.route[0] }
+          // (grace perioodil – algaja kaitse – kättemaksu ei planeerita)
+          const cfg = diffCfg(state)
+          if (
+            state.tick >= cfg.graceTicks &&
+            (!state.retaliation || state.tick + cfg.retaliationDelay < state.retaliation.tick)
+          ) {
+            state.retaliation = { tick: state.tick + cfg.retaliationDelay, originPos: m.route[0] }
             addEvent(
               state,
-              `ENEMY RETALIATION IMMINENT: wave forming against your launch area (~${Math.round((RETALIATION_DELAY_TICKS * SIM_TICK_MS) / 1000)}s)`,
+              `ENEMY RETALIATION IMMINENT: wave forming against your launch area (~${Math.round((cfg.retaliationDelay * SIM_TICK_MS) / 1000)}s)`,
             )
           }
           // Mitte-AA sihtmärgi hävitamine liigutab rindejoont itta
@@ -984,11 +1063,22 @@ export function tick(state: GameState): void {
       }
     }
   }
+
+  // --- Kampaania lõpp -------------------------------------------------------
+  if (state.started && !state.gameOver) {
+    if (state.cities.every((c) => c.destroyed)) {
+      state.gameOver = 'defeat'
+      addEvent(state, 'CAMPAIGN FAILED: all cities lost – drone command has fallen')
+    } else if (state.frontShift >= FRONT_SHIFT_MAX) {
+      state.gameOver = 'victory'
+      addEvent(state, 'VICTORY: front line breakthrough – enemy lines collapsed')
+    }
+  }
 }
 
 /** Formaadi tick'id inimloetavaks mänguajaks (HH:MM:SS). */
-export function gameTimeString(state: GameState): string {
-  const totalSec = Math.floor((state.tick * SIM_TICK_MS) / 1000)
+export function formatGameTime(tick: number): string {
+  const totalSec = Math.floor((tick * SIM_TICK_MS) / 1000)
   const h = Math.floor(totalSec / 3600)
     .toString()
     .padStart(2, '0')
@@ -997,4 +1087,8 @@ export function gameTimeString(state: GameState): string {
     .padStart(2, '0')
   const s = (totalSec % 60).toString().padStart(2, '0')
   return `${h}:${m}:${s}`
+}
+
+export function gameTimeString(state: GameState): string {
+  return formatGameTime(state.tick)
 }

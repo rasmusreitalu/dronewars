@@ -518,6 +518,23 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       }
     }
 
+    // Label collision avoidance: iga joonistatud silt registreeritakse AABB'na;
+    // uus silt, mis kattuks olemasolevaga, jäetakse vahele (Dot'i tagasiside:
+    // kaardisildid kattusid). Valitud objekt joonistatakse alati.
+    const labelRects: { x: number; y: number; w: number; h: number }[] = []
+    const tryDrawLabel = (text: string, x: number, y: number, always = false): boolean => {
+      ctx.font = '11px sans-serif'
+      const w = ctx.measureText(text).width
+      const rect = { x: x - 2, y: y - 11, w: w + 4, h: 14 }
+      const collides = labelRects.some(
+        (r) => rect.x < r.x + r.w && rect.x + rect.w > r.x && rect.y < r.y + r.h && rect.y + rect.h > r.y,
+      )
+      if (!always && collides) return false
+      labelRects.push(rect)
+      ctx.fillText(text, x, y)
+      return true
+    }
+
     // Player cities (ring marker, hp bar when damaged, X when destroyed)
     cities.forEach((c, idx) => {
       const p = worldToScreen(c.pos.x, c.pos.y)
@@ -542,8 +559,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
         ctx.stroke()
       }
       ctx.fillStyle = c.destroyed ? '#777' : damaged ? '#ffb3b3' : '#9ecfff'
-      ctx.font = '11px sans-serif'
-      ctx.fillText(c.name, p.x + 9, idx % 2 === 0 ? p.y + 4 : p.y - 8)
+      tryDrawLabel(c.name, p.x + 9, idx % 2 === 0 ? p.y + 4 : p.y - 8, c.id === selectedCityId)
       if (damaged) {
         ctx.fillStyle = '#1a2138'
         ctx.fillRect(p.x - 20, p.y + 9, 40, 3)
@@ -583,11 +599,11 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
         ctx.stroke()
       }
       ctx.fillStyle = f.destroyed ? '#777' : '#7ee08a'
-      ctx.font = '11px sans-serif'
-      ctx.fillText(
+      tryDrawLabel(
         f.name + (building && !f.destroyed ? ` (${f.constructionTicks})` : ''),
         p.x + 9,
         p.y + 4,
+        f.id === selectedFobId,
       )
       if (f.hp < f.maxHp && !f.destroyed) {
         ctx.fillStyle = '#1a2138'
@@ -621,11 +637,11 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
         ctx.stroke()
       }
       ctx.fillStyle = t.destroyed ? '#777' : '#ffb3b3'
-      ctx.font = '11px sans-serif'
-      ctx.fillText(
+      tryDrawLabel(
         t.name + (t.buildTicks > 0 ? ` (${t.buildTicks})` : ''),
         p.x + 11,
         idx % 2 === 0 ? p.y + 4 : p.y - 10,
+        selected,
       )
       if (selected) {
         ctx.beginPath()
@@ -798,7 +814,8 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       <div className="panel-header">
         <MapIcon size={13} /> Tactical map
         <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 11 }}>
-          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : 'HOVER FOR COORDS'}
+          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : 'HOVER FOR COORDS'} · SEED{' '}
+          {state.map.seed}
         </span>
       </div>
       <canvas
