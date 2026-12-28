@@ -1,9 +1,36 @@
 import { useEffect, useState } from 'react'
-import { Crosshair, Send, Target as TargetIcon } from 'lucide-react'
-import { GameState, SIM_TICK_MS, TARGET_KIND_LABEL, planMission } from '../sim'
+import {
+  Building2,
+  Crosshair,
+  Flag,
+  Plane,
+  Radar,
+  Send,
+  Shield,
+  Target as TargetIcon,
+  Warehouse,
+  Waves,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { GameState, SIM_TICK_MS, TARGET_KIND_LABEL, TargetKind, planMission } from '../sim'
 import { GameStore } from '../game/store'
 import { OperationsPanel } from './OperationsPanel'
 import { CityPanel } from './CityPanel'
+
+const KIND_ICON: Record<TargetKind, LucideIcon> = {
+  bridge: Waves,
+  depot: Warehouse,
+  radar: Radar,
+  command: Building2,
+  airfield: Plane,
+  sam: Shield,
+  fob: Flag,
+}
+
+function KindIcon({ kind, color }: { kind: TargetKind; color: string }) {
+  const Icon = KIND_ICON[kind]
+  return <Icon size={13} color={color} style={{ flexShrink: 0 }} />
+}
 
 interface Props {
   state: GameState
@@ -84,7 +111,27 @@ export function CommandCenter({ state, store, selectedTargetId, selectedCityId, 
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                <strong style={{ fontSize: 14, letterSpacing: '0.03em' }}>{t.name}</strong>
+                <strong
+                  style={{
+                    fontSize: 14,
+                    letterSpacing: '0.03em',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <KindIcon
+                    kind={t.kind}
+                    color={
+                      t.destroyed
+                        ? 'var(--text-faint)'
+                        : t.id === selectedTargetId
+                          ? 'var(--amber)'
+                          : 'var(--red)'
+                    }
+                  />
+                  {t.name}
+                </strong>
                 <span className="micro" style={{ textAlign: 'right' }}>
                   {TARGET_KIND_LABEL[t.kind]}
                   {t.destroyed ? ' – DESTROYED' : ''}

@@ -92,74 +92,133 @@ function drawTargetIcon(
   ctx.fillStyle = color
   ctx.strokeStyle = color
   switch (kind) {
-    case 'bridge': // two parallel lines
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(x - 7, y - 3)
-      ctx.lineTo(x + 7, y - 3)
-      ctx.moveTo(x - 7, y + 3)
-      ctx.lineTo(x + 7, y + 3)
-      ctx.stroke()
-      break
-    case 'depot': // triangle
-      ctx.beginPath()
-      ctx.moveTo(x, y - 6)
-      ctx.lineTo(x + 6, y + 5)
-      ctx.lineTo(x - 6, y + 5)
-      ctx.closePath()
-      ctx.fill()
-      break
-    case 'radar': // dot + waves
-      ctx.beginPath()
-      ctx.arc(x, y, 4, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.lineWidth = 1.2
-      ctx.beginPath()
-      ctx.arc(x, y, 8, -0.7, 0.7)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.arc(x, y, 8, Math.PI - 0.7, Math.PI + 0.7)
-      ctx.stroke()
-      break
-    case 'command': // diamond
-      ctx.beginPath()
-      ctx.moveTo(x, y - 7)
-      ctx.lineTo(x + 7, y)
-      ctx.lineTo(x, y + 7)
-      ctx.lineTo(x - 7, y)
-      ctx.closePath()
-      ctx.fill()
-      break
-    case 'sam': // triangle outline + dot
+    case 'bridge': {
+      // sild: tekki, kaks sammast, kaar ja vesi
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.moveTo(x, y - 7)
-      ctx.lineTo(x + 6, y + 5)
-      ctx.lineTo(x - 6, y + 5)
-      ctx.closePath()
+      ctx.moveTo(x - 9, y - 3)
+      ctx.lineTo(x + 9, y - 3)
       ctx.stroke()
       ctx.beginPath()
-      ctx.arc(x, y + 1, 1.5, 0, Math.PI * 2)
+      ctx.moveTo(x - 5, y - 3)
+      ctx.lineTo(x - 5, y + 4)
+      ctx.moveTo(x + 5, y - 3)
+      ctx.lineTo(x + 5, y + 4)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y + 4, 5, Math.PI, 0)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(x - 9, y + 7)
+      ctx.lineTo(x + 9, y + 7)
+      ctx.stroke()
+      break
+    }
+    case 'depot': {
+      // kütusemahutid: kolm ringi alusel
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x - 9, y + 6)
+      ctx.lineTo(x + 9, y + 6)
+      ctx.stroke()
+      for (const dx of [-6, 0, 6]) {
+        ctx.beginPath()
+        ctx.arc(x + dx, y + 1, 3.5, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      break
+    }
+    case 'radar': {
+      // radariantenn: mast + taldrik + signaalilained
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x - 2, y + 7)
+      ctx.lineTo(x + 2, y + 7)
+      ctx.moveTo(x, y + 7)
+      ctx.lineTo(x, y - 1)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y - 4, 5, Math.PI * 0.15, Math.PI * 0.85)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(x, y - 1)
+      ctx.lineTo(x, y - 4)
+      ctx.stroke()
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(x, y - 4, 8, Math.PI * 1.15, Math.PI * 1.45)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y - 4, 11, Math.PI * 1.2, Math.PI * 1.4)
+      ctx.stroke()
+      break
+    }
+    case 'command': {
+      // HQ: hoone akendega + antenn + lipp
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(x - 7, y - 1, 14, 8)
+      ctx.fillRect(x - 5, y + 2, 2, 2)
+      ctx.fillRect(x - 1, y + 2, 2, 2)
+      ctx.fillRect(x + 3, y + 2, 2, 2)
+      ctx.beginPath()
+      ctx.moveTo(x, y - 1)
+      ctx.lineTo(x, y - 9)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(x, y - 9)
+      ctx.lineTo(x + 6, y - 7)
+      ctx.lineTo(x, y - 5)
+      ctx.closePath()
       ctx.fill()
       break
-    case 'airfield': // runway
+    }
+    case 'sam': {
+      // SAM: alus + kaldus raketitorud
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(x - 8, y + 3, 16, 4)
+      for (const dx of [-5, 0, 5]) {
+        ctx.beginPath()
+        ctx.moveTo(x + dx - 2, y + 3)
+        ctx.lineTo(x + dx + 2, y - 6)
+        ctx.stroke()
+      }
+      break
+    }
+    case 'airfield': {
+      // lennurada: kaldus rada keskjoonega + torn
       ctx.save()
       ctx.translate(x, y)
-      ctx.rotate(-0.5)
-      ctx.fillRect(-8, -2, 16, 4)
-      ctx.restore()
-      break
-    case 'fob': // vaenlase FOB: ruut + lipp
+      ctx.rotate(-0.35)
       ctx.lineWidth = 1.5
-      ctx.strokeRect(x - 6, y - 4, 12, 10)
+      ctx.strokeRect(-9, -3, 18, 6)
+      ctx.setLineDash([2, 2])
       ctx.beginPath()
-      ctx.moveTo(x - 6, y - 4)
-      ctx.lineTo(x - 6, y - 11)
-      ctx.lineTo(x + 1, y - 8)
-      ctx.lineTo(x - 6, y - 5)
+      ctx.moveTo(-8, 0)
+      ctx.lineTo(8, 0)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.restore()
+      ctx.fillRect(x + 7, y - 9, 4, 4)
+      break
+    }
+    case 'fob': {
+      // vaenlase FOB: konteinerid + lipuvarras
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(x - 8, y - 2, 6, 5)
+      ctx.strokeRect(x - 1, y - 2, 6, 5)
+      ctx.strokeRect(x - 5, y + 4, 6, 4)
+      ctx.beginPath()
+      ctx.moveTo(x + 7, y + 8)
+      ctx.lineTo(x + 7, y - 8)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(x + 7, y - 8)
+      ctx.lineTo(x + 12, y - 6)
+      ctx.lineTo(x + 7, y - 4)
       ctx.closePath()
       ctx.fill()
       break
+    }
   }
 }
 

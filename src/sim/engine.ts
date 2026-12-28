@@ -427,11 +427,13 @@ function tryBuildEnemyFOB(state: GameState): void {
   if (!shouldBuild) return
   const pos = findSmartEnemyFobSpot(state)
   if (!pos) return
-  const n = state.targets.filter((t) => t.kind === 'fob').length + 1
+  // NATO foneetiline tähestik FOB-ide nimedeks
+  const FOB_CALLSIGNS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot']
+  const n = state.targets.filter((t) => t.kind === 'fob').length
   const ad = 0.3 + nextRandom(state.rng) * 0.2
   const target: Target = {
     id: `efob-${state.nextId++}`,
-    name: `Enemy FOB ${n}`,
+    name: `Enemy FOB ${FOB_CALLSIGNS[n % FOB_CALLSIGNS.length]}`,
     kind: 'fob',
     pos,
     hp: ENEMY_FOB_HP,
