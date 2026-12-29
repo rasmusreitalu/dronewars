@@ -156,9 +156,9 @@ export const TUNING = {
   startingAdLevel: 1, // linnade stardi-AD tase (mapgen'is juba 1; kang: 2 – A/B mõõtmisel)
 }
 
-/** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
- *  võit = kõik vaenlase objektid hävitatud. */
-export const FRONT_SHIFT_MAX = 600
+/** Rindejoone nihke piirid (km). DEPRECATED – kasuta TUNING.frontShiftMax (1000).
+ *  See konstant on ajalooline ega vasta enam tegelikule käitumisele. */
+export const FRONT_SHIFT_MAX = 1000
 export const FRONT_SHIFT_MIN = -150
 
 /** Rindejoone nihe, kui mängija kaotab linna (läände). */

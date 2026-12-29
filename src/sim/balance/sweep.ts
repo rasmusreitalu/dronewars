@@ -52,20 +52,24 @@ export function runSweep(
   tickCap?: number,
 ): { baseline: Aggregate[]; results: SweepResult[] } {
   resetTuning()
-  const baselineRuns = runMatrix(seeds, difficulties, POLICIES, tickCap)
-  const baseline = aggregate(baselineRuns)
-  const results: SweepResult[] = []
+  try {
+    const baselineRuns = runMatrix(seeds, difficulties, POLICIES, tickCap)
+    const baseline = aggregate(baselineRuns)
+    const results: SweepResult[] = []
 
-  for (const p of params) {
-    for (const value of p.values) {
-      resetTuning()
-      ;(TUNING as Record<string, number>)[p.key] = value
-      const runs = runMatrix(seeds, difficulties, POLICIES, tickCap)
-      results.push({ param: p.key, value, aggregates: aggregate(runs) })
+    for (const p of params) {
+      for (const value of p.values) {
+        resetTuning()
+        ;(TUNING as Record<string, number>)[p.key] = value
+        const runs = runMatrix(seeds, difficulties, POLICIES, tickCap)
+        results.push({ param: p.key, value, aggregates: aggregate(runs) })
+      }
     }
+    return { baseline, results }
+  } finally {
+    // DW-PhaseE: taasta TUNING ka siis, kui runMatrix viskab erandi
+    resetTuning()
   }
-  resetTuning()
-  return { baseline, results }
 }
 
 /** Kontrollib aggregat'de vastavust disainieesmärkidele; tagastab rikkumiste nimekirja. */
