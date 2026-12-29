@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Send, Target as TargetIcon } from 'lucide-react'
 import { GameState, SIM_TICK_MS, Target, planMission } from '../sim'
 import { GameStore } from '../game/store'
@@ -8,11 +8,12 @@ interface Props {
   state: GameState
   store: GameStore
   target: Target | null
+  version: number // REVIEW-002: snapshot version for plan memoization
 }
 
 // Parem paneel: valitud sihtmärgi missiooni planeerimine (map-first layout).
 // Launch nupp on disabled koos nähtava põhjusega ENNE klõpsu (Dot'i pisiviga).
-export function MissionPanel({ state, store, target }: Props) {
+export function MissionPanel({ state, store, target, version }: Props) {
   const { t, lang } = useI18n()
   const kindLabel = target ? KIND_LABEL[lang][target.kind] : ''
   // Assetite järjekord TAGURPIDI (playtesti soov): tugevaim/pikkaima ulatusega
@@ -22,10 +23,19 @@ export function MissionPanel({ state, store, target }: Props) {
   const [count, setCount] = useState(1)
   const [error, setError] = useState<string | null>(null)
 
-  const plans = orderedTypes.map((dt) => ({
-    dt,
-    plan: target ? planMission(state, target, dt) : null,
-  }))
+  // REVIEW-002 A2: memoize mission plans — recalculated only when the snapshot
+  // version or selected target changes, not on every render. The engine-level
+  // exposure cache makes each planMission call ~0.01ms when warm, but avoiding
+  // unnecessary calls entirely is still better.
+  const plans = useMemo(
+    () =>
+      orderedTypes.map((dt) => ({
+        dt,
+        plan: target ? planMission(state, target, dt) : null,
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [version, target?.id],
+  )
   const inRange = plans.filter((p) => p.plan !== null && p.plan.distance <= p.dt.range)
   const selectable = inRange.filter((p) => (state.assets[p.dt.id] ?? 0) > 0)
   const selectedSelectable = selectable.some((p) => p.dt.id === droneTypeId)
@@ -161,13 +171,45 @@ export function MissionPanel({ state, store, target }: Props) {
                 <span className="micro">{t('cc.flightTime')}</span>
                 <span className="mono">~{Math.round((selectedPlan.etaTicks * SIM_TICK_MS) / 1000)} s</span>
               </div>
+              {/* REVIEW-002 Phase B: aus riski esitus — en-route on deterministlik
+                  exposure counter (eeldatav kaotuste arv, MITTE tõenäosus),
+                  terminal on tõeline tõenäosus drooni kohta. */}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                <span className="micro">{t('cc.lossRisk')}</span>
+                <span className="micro" title={t('cc.enRouteLossesHint')}>
+                  {t('cc.enRouteLosses')}
+                </span>
                 <span
                   className="mono"
-                  style={{ color: selectedPlan.risk > 0.5 ? 'var(--red)' : 'var(--amber)' }}
+                  style={{
+                    color:
+                      selectedPlan.enRouteLosses >= 1
+                        ? 'var(--red)'
+                        : selectedPlan.enRouteLosses > 0.1
+                          ? 'var(--amber)'
+                          : 'var(--text-dim)',
+                  }}
                 >
-                  {Math.round(selectedPlan.risk * 100)}%
+                  {selectedPlan.enRouteLosses < 0.01
+                    ? t('cc.negligible')
+                    : `${selectedPlan.enRouteLosses.toFixed(2)} / ${count}`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
+                <span className="micro" title={t('cc.terminalRiskHint')}>
+                  {t('cc.terminalRisk')}
+                </span>
+                <span
+                  className="mono"
+                  style={{
+                    color:
+                      selectedPlan.terminalRisk > 0.5
+                        ? 'var(--red)'
+                        : selectedPlan.terminalRisk > 0.2
+                          ? 'var(--amber)'
+                          : 'var(--text-dim)',
+                  }}
+                >
+                  {Math.round(selectedPlan.terminalRisk * 100)}%
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>

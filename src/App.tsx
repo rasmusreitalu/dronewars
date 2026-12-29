@@ -674,7 +674,7 @@ export default function App() {
               ) : selectedCity ? (
                 <CityPanel state={state} store={store} city={selectedCity} />
               ) : (
-                <MissionPanel state={state} store={store} target={selectedTarget} />
+                <MissionPanel state={state} store={store} target={selectedTarget} version={version} />
               )}
             </div>
 

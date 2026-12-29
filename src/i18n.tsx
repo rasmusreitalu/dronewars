@@ -130,6 +130,13 @@ const EN: Record<string, string> = {
   'cc.distance': 'Distance',
   'cc.flightTime': 'Flight time (1x)',
   'cc.lossRisk': 'Loss risk en route',
+  'cc.enRouteLosses': 'Expected losses en route',
+  'cc.enRouteLossesHint':
+    'Deterministic exposure counter: expected number of drones lost flying through known AA zones. Not a probability — the simulation removes one drone each time the counter reaches 1.',
+  'cc.terminalRisk': 'Terminal interception (per drone)',
+  'cc.terminalRiskHint':
+    'True probability that each drone is intercepted by terminal AA at the target. Each drone is rolled independently.',
+  'cc.negligible': 'negligible',
   'cc.stockRange': 'Assets in stock · range',
   'cc.launch': 'Launch mission',
   'cc.activeMissions': 'Active missions',
@@ -437,6 +444,13 @@ const ET: Record<string, string> = {
   'cc.distance': 'Kaugus',
   'cc.flightTime': 'Lennuaeg (1x)',
   'cc.lossRisk': 'Kadude risk teel',
+  'cc.enRouteLosses': 'Eeldatavad kaotused teel',
+  'cc.enRouteLossesHint':
+    'Deterministlik exposure counter: eeldatav droonide arv, mis teel teadaolevatest AA tsoonidest läbi lennates kaotsi läheb. EI ole tõenäosus — sim eemaldab ühe drooni iga kord, kui counter jõuab 1-ni.',
+  'cc.terminalRisk': 'Terminali tabamine (drooni kohta)',
+  'cc.terminalRiskHint':
+    'Tõeline tõenäosus, et iga droon tabatakse sihtmärgi terminali AA poolt. Iga droon veeretatakse eraldi.',
+  'cc.negligible': 'ebaoluline',
   'cc.stockRange': 'Vahendeid laos · ulatus',
   'cc.launch': 'Käivita missioon',
   'cc.activeMissions': 'Aktiivsed missioonid',
