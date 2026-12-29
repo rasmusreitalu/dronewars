@@ -1,20 +1,20 @@
 import { useSyncExternalStore } from 'react'
 import {
-  AD_BUILD_TICKS,
   DIFFICULTY,
   Difficulty,
   GameState,
-  MAX_REPAIR_BOOSTS,
-  MAX_RESEARCH_LEVEL,
   ResearchBranch,
   SIM_TICK_MS,
   abortMission,
   addEvent,
+  buildAD as buildADEngine,
   createInitialState,
   launchMission,
   placeFOB,
   relocateFOB as relocateFOBEngine,
+  startResearch as startResearchEngine,
   tick,
+  toggleRepairBoost as toggleRepairBoostEngine,
 } from '../sim'
 
 /** Auto-paus: kui kasutaja pole selle aja jooksul sisendit andnud, läheb mäng pausile. */
@@ -143,47 +143,25 @@ export class GameStore {
     this.emit()
   }
 
-  // Kiirendatud remont: max MAX_REPAIR_BOOSTS asukohta korraga
+  // Kiirendatud remont: max MAX_REPAIR_BOOSTS asukohta korraga (loogika engine'is)
   toggleRepairBoost(cityId: string): { ok: boolean; error?: string } {
-    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
-    const city = this.state.cities.find((c) => c.id === cityId)
-    if (!city) return { ok: false, error: 'City not found' }
-    if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot be repaired' }
-    if (!city.repairBoost) {
-      if (city.hp >= city.maxHp) return { ok: false, error: 'City is already at full health' }
-      const active = this.state.cities.filter((c) => c.repairBoost).length
-      if (active >= MAX_REPAIR_BOOSTS) {
-        return { ok: false, error: `Repair crews busy (max ${MAX_REPAIR_BOOSTS} locations)` }
-      }
-    }
-    city.repairBoost = !city.repairBoost
+    const res = toggleRepairBoostEngine(this.state, cityId)
     this.emit()
-    return { ok: true }
+    return res
   }
 
-  // AD patarei ehitamine linna (võtab aega, max tase)
+  // AD patarei ehitamine linna (loogika engine'is)
   buildAD(cityId: string): { ok: boolean; error?: string } {
-    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
-    const city = this.state.cities.find((c) => c.id === cityId)
-    if (!city) return { ok: false, error: 'City not found' }
-    if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot build AD' }
-    if (city.adLevel >= 3) return { ok: false, error: 'AD already at max level' }
-    if (city.adBuilding > 0) return { ok: false, error: 'AD construction already in progress' }
-    city.adBuilding = AD_BUILD_TICKS
+    const res = buildADEngine(this.state, cityId)
     this.emit()
-    return { ok: true }
+    return res
   }
 
-  // R&D: käivita uurimus (korraga üks, max tase)
+  // R&D: käivita uurimus (loogika engine'is)
   startResearch(branch: ResearchBranch): { ok: boolean; error?: string } {
-    if (this.state.gameOver) return { ok: false, error: 'Campaign is over' }
-    const r = this.state.research
-    if (r.active) return { ok: false, error: 'Research already in progress' }
-    if (r.levels[branch] >= MAX_RESEARCH_LEVEL[branch]) return { ok: false, error: 'Already at max level' }
-    r.active = branch
-    r.progress = 0
+    const res = startResearchEngine(this.state, branch)
     this.emit()
-    return { ok: true }
+    return res
   }
 
   // FOB ehitamine okupeeritud alale (valideerimine engine'is)

@@ -4,3 +4,5 @@ dist
 .cf-api-token
 .cf-account-id
 .wrangler/
+balance-last-run.json
+balance-sweep-results.json

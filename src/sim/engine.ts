@@ -136,6 +136,19 @@ export const MAX_AD_LEVEL = 3
 /** AD patarei ehitamise aeg tick'ides (600 = 60 s 1x kiirusel). */
 export const AD_BUILD_TICKS = 600
 
+/**
+ * Balance-lab'i muudetavad parameetrid. Vaikimisi = senised konstandid,
+ * seega produktsiooni käitumine ei muutu. Sweep'id muudavad neid ajutiselt
+ * (ja taastavad pärast), et mõõta majanduse/ajastuse tundlikkust.
+ */
+export const TUNING = {
+  initialStockMult: 1, // algvarude kordaja (createInitialState)
+  assetCap: ASSET_CAP, // lao lagi (tootmine)
+  cityRegenMult: 1, // linna isetaastumise kordaja
+  enemyFobBuildTicks: ENEMY_FOB_BUILD_TICKS, // vaenlase FOB ehitusaeg
+  adBuildTicks: AD_BUILD_TICKS, // AD patarei ehitusaeg
+}
+
 /** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
  *  võit = kõik vaenlase objektid hävitatud. */
 export const FRONT_SHIFT_MAX = 600
@@ -217,7 +230,9 @@ export function createInitialState(seed: number = 42, difficulty: Difficulty = '
     targets,
     droneTypes,
     enemyTypes: ENEMY_TYPES.map((d) => ({ ...d })),
-    assets: { ...INITIAL_STOCK },
+    assets: Object.fromEntries(
+      Object.entries(INITIAL_STOCK).map(([k, v]) => [k, Math.round(v * TUNING.initialStockMult)]),
+    ),
     production: Object.fromEntries(droneTypes.map((d) => [d.id, 0])),
     missions: [],
     events: [],
@@ -423,6 +438,49 @@ export function abortMission(state: GameState, missionId: string): boolean {
   return true
 }
 
+// --- Mängija tegevused (varem store'is; nüüd engine'is, et headless policy'd
+// saaksid neid kasutada). Veateated peavad jääma täpselt samaks (UI tõlgib neid). ---
+
+/** Kiirendatud remont: max MAX_REPAIR_BOOSTS asukohta korraga. */
+export function toggleRepairBoost(state: GameState, cityId: string): { ok: boolean; error?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
+  const city = state.cities.find((c) => c.id === cityId)
+  if (!city) return { ok: false, error: 'City not found' }
+  if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot be repaired' }
+  if (!city.repairBoost) {
+    if (city.hp >= city.maxHp) return { ok: false, error: 'City is already at full health' }
+    const active = state.cities.filter((c) => c.repairBoost).length
+    if (active >= MAX_REPAIR_BOOSTS) {
+      return { ok: false, error: `Repair crews busy (max ${MAX_REPAIR_BOOSTS} locations)` }
+    }
+  }
+  city.repairBoost = !city.repairBoost
+  return { ok: true }
+}
+
+/** AD patarei ehitamine linna (võtab aega, max tase). */
+export function buildAD(state: GameState, cityId: string): { ok: boolean; error?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
+  const city = state.cities.find((c) => c.id === cityId)
+  if (!city) return { ok: false, error: 'City not found' }
+  if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot build AD' }
+  if (city.adLevel >= MAX_AD_LEVEL) return { ok: false, error: 'AD already at max level' }
+  if (city.adBuilding > 0) return { ok: false, error: 'AD construction already in progress' }
+  city.adBuilding = TUNING.adBuildTicks
+  return { ok: true }
+}
+
+/** R&D: käivita uurimus (korraga üks, max tase). */
+export function startResearch(state: GameState, branch: ResearchBranch): { ok: boolean; error?: string } {
+  if (state.gameOver) return { ok: false, error: 'Campaign is over' }
+  const r = state.research
+  if (r.active) return { ok: false, error: 'Research already in progress' }
+  if (r.levels[branch] >= MAX_RESEARCH_LEVEL[branch]) return { ok: false, error: 'Already at max level' }
+  r.active = branch
+  r.progress = 0
+  return { ok: true }
+}
+
 function buildEnemyRoute(state: GameState, from: Vec2, to: Vec2): { route: Vec2[]; cum: number[]; length: number } {
   const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
   const offset = 120 * Math.sin(from.x * 0.003 + to.y * 0.004)
@@ -514,7 +572,7 @@ function tryBuildEnemyFOB(state: GameState): void {
     airDefense: ad,
     zone: { x: pos.x, y: pos.y, radius: 100, strength: ad },
     destroyed: false,
-    buildTicks: ENEMY_FOB_BUILD_TICKS,
+    buildTicks: TUNING.enemyFobBuildTicks,
     intel: {
       confidence: 0.3,
       lastUpdatedTick: state.tick,
@@ -759,7 +817,7 @@ export function tick(state: GameState): void {
   // --- Passiivne tootmine -------------------------------------------------
   for (const dt of state.droneTypes) {
     const totalStock = Object.values(state.assets).reduce((a, b) => a + b, 0)
-    if (totalStock >= ASSET_CAP) break
+    if (totalStock >= TUNING.assetCap) break
     state.production[dt.id] = (state.production[dt.id] ?? 0) + 1
     if (state.production[dt.id] >= dt.buildTime) {
       state.production[dt.id] = 0
@@ -787,7 +845,7 @@ export function tick(state: GameState): void {
     if (c.destroyed) continue
     if (c.hp < c.maxHp) {
       const mult = c.repairBoost ? REPAIR_BOOST_MULT : 1
-      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * CITY_REGEN_PER_TICK * mult)
+      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * CITY_REGEN_PER_TICK * mult * TUNING.cityRegenMult)
     }
     // Remondi meeskond vabaneb automaatselt, kui linn saab terveks
     if (c.repairBoost && c.hp >= c.maxHp) {
