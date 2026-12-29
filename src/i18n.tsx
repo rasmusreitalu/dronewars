@@ -246,6 +246,19 @@ const EN: Record<string, string> = {
   'briefing.start': 'Start campaign',
   'briefing.explore': 'Explore map first',
 
+  // Audio
+  'audio.title': 'Audio settings',
+  'audio.music': 'Music',
+  'audio.sfx': 'Sound effects',
+  'audio.on': 'ON',
+  'audio.off': 'OFF',
+  'audio.nowPlaying': 'Now playing',
+  'audio.nextTrack': 'Next track',
+  'audio.volumeMusic': 'Music volume',
+  'audio.volumeSfx': 'Sound effects volume',
+  'audio.volumeDialogue': 'Dialogue volume',
+  'audio.close': 'Close',
+
   // AboutPopup
   'about.intro':
     'DroneWars – a strategic drone-warfare simulation. You command the drone forces of a small defender nation in an active conflict against a much larger adversary: plan strikes deep behind enemy lines, bomb air defenses off the route first, watch your drones fly on the strategic map, defend your cities – and push the front line east, one destroyed target at a time.',
@@ -538,6 +551,19 @@ const ET: Record<string, string> = {
     'Klaviatuur: nooled/WASD navigatsioon · Enter kinnita · Esc tagasi · P paus · +/- kiirus · Gamepad toetatud · Auto-paus 60 s tegevusetuse järel',
   'briefing.start': 'Alusta kampaaniat',
   'briefing.explore': 'Uuri kõigepealt kaarti',
+
+  // Audio
+  'audio.title': 'Heli seaded',
+  'audio.music': 'Muusika',
+  'audio.sfx': 'Heliefektid',
+  'audio.on': 'SEES',
+  'audio.off': 'VÄLJAS',
+  'audio.nowPlaying': 'Nüüd mängib',
+  'audio.nextTrack': 'Järgmine lugu',
+  'audio.volumeMusic': 'Muusika helitugevus',
+  'audio.volumeSfx': 'Heliefektide helitugevus',
+  'audio.volumeDialogue': 'Dialoogi helitugevus',
+  'audio.close': 'Sulge',
 
   // AboutPopup
   'about.intro':

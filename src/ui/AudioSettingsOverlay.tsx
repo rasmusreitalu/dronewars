@@ -1,0 +1,129 @@
+import { Music, SkipForward, Volume2, X } from 'lucide-react'
+import { audio } from '../audio/audio'
+import { useAudioSettings, useCurrentTrackName } from '../audio/useAudio'
+import { useI18n } from '../i18n'
+
+interface Props {
+  onClose: () => void
+}
+
+// Audio settings screen – avaneb header'i noodi ikoonist.
+// Muusika/heli sisse-välja, järgmise loo valik, 3 eraldi helitugevust
+// (muusika / heliefektid / dialoog).
+export function AudioSettingsOverlay({ onClose }: Props) {
+  const { t } = useI18n()
+  const s = useAudioSettings()
+  const trackName = useCurrentTrackName()
+
+  const slider = (label: string, value: number, onChange: (v: number) => void) => (
+    <label style={{ display: 'block', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+        <span className="micro">{label}</span>
+        <span className="mono" style={{ fontSize: 11 }}>
+          {Math.round(value * 100)}%
+        </span>
+      </div>
+      <input
+        data-focusable
+        type="range"
+        min={0}
+        max={100}
+        value={Math.round(value * 100)}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+        style={{ width: '100%' }}
+      />
+    </label>
+  )
+
+  const toggle = (on: boolean, label: string, onToggle: () => void) => (
+    <button
+      data-focusable
+      onClick={onToggle}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        width: '100%',
+        padding: '8px 12px',
+        marginBottom: 8,
+        fontSize: 12,
+        borderColor: on ? 'var(--amber)' : 'var(--border)',
+        background: on ? 'rgba(240, 180, 41, 0.08)' : 'var(--bg-panel-2)',
+        color: on ? 'var(--amber)' : 'var(--text-dim)',
+      }}
+    >
+      <span>{label}</span>
+      <span className="mono" style={{ marginLeft: 'auto', fontSize: 11 }}>
+        {on ? t('audio.on') : t('audio.off')}
+      </span>
+    </button>
+  )
+
+  return (
+    <div
+      data-modal
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(5, 8, 15, 0.85)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 70,
+        padding: 16,
+      }}
+    >
+      <div className="panel" style={{ maxWidth: 400, width: '100%', padding: '18px 22px' }}>
+        <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Music size={14} /> {t('audio.title')}
+          </span>
+          <button data-focusable onClick={onClose} style={{ padding: '2px 8px' }}>
+            <X size={13} />
+          </button>
+        </div>
+
+        {toggle(s.musicOn, t('audio.music'), () => audio.updateSettings({ musicOn: !s.musicOn }))}
+        {toggle(s.sfxOn, t('audio.sfx'), () => audio.updateSettings({ sfxOn: !s.sfxOn }))}
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            margin: '12px 0',
+            padding: '8px 12px',
+            border: '1px solid var(--border)',
+            fontSize: 12,
+          }}
+        >
+          <Volume2 size={14} color="var(--amber)" />
+          <span className="micro">{t('audio.nowPlaying')}</span>
+          <span className="mono" style={{ marginLeft: 'auto', fontSize: 11 }}>
+            {trackName}
+          </span>
+          <button
+            data-focusable
+            onClick={() => audio.next()}
+            title={t('audio.nextTrack')}
+            style={{ padding: '3px 8px', fontSize: 11 }}
+          >
+            <SkipForward size={12} /> {t('audio.nextTrack')}
+          </button>
+        </div>
+
+        {slider(t('audio.volumeMusic'), s.musicVolume, (v) => audio.updateSettings({ musicVolume: v }))}
+        {slider(t('audio.volumeSfx'), s.sfxVolume, (v) => audio.updateSettings({ sfxVolume: v }))}
+        {slider(t('audio.volumeDialogue'), s.dialogueVolume, (v) =>
+          audio.updateSettings({ dialogueVolume: v }),
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+          <button data-focusable className="btn-primary" onClick={onClose}>
+            {t('audio.close')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

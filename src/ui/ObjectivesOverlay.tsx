@@ -1,4 +1,5 @@
 import { Crosshair, Play, Send, Shield, Target } from 'lucide-react'
+import { AudioToggles } from './AudioToggles'
 import { useI18n } from '../i18n'
 
 interface Props {
@@ -83,6 +84,10 @@ export function ObjectivesOverlay({ onStart, onExplore }: Props) {
         <p className="mono" style={{ fontSize: 11, color: 'var(--text-faint)' }}>
           {t('briefing.controls')}
         </p>
+
+        {/* Helivalikud – vaikimisi mõlemad SEES; muusika käivitub alles
+            nupuvajutuse peale (mitte page load'il) */}
+        <AudioToggles />
 
         <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
           <button data-focusable className="btn-primary" onClick={onStart}>

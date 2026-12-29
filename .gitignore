@@ -3,6 +3,8 @@ dist
 *.local
 .cf-api-token
 .cf-account-id
+.elevenlabs-key
 .wrangler/
 balance-last-run.json
 balance-sweep-results.json
+asset_import/

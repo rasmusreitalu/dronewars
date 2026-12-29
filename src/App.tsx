@@ -26,6 +26,7 @@ import {
   FlaskConical,
   Info,
   Move,
+  Music,
   Pause,
   Plane,
   Play,
@@ -44,6 +45,8 @@ import { NewScenarioPopup } from './ui/NewScenarioPopup'
 import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
 import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
+import { AudioSettingsOverlay } from './ui/AudioSettingsOverlay'
+import { audio } from './audio/audio'
 import { translateError, useI18n } from './i18n'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -74,13 +77,12 @@ export default function App() {
   const [selectedFobId, setSelectedFobId] = useState<string | null>(null)
   const [relocatingFobId, setRelocatingFobId] = useState<string | null>(null)
   const [gameOverDismissed, setGameOverDismissed] = useState(false)
-  const [tutorialOpen, setTutorialOpen] = useState(() => {
-    try {
-      return !localStorage.getItem('dw_tutorial_v2')
-    } catch {
-      return true
-    }
-  })
+  // Intro briefing kuvatakse ALATI page load'il (playtesti kriitiline parandus:
+  // varem peitis localStorage 'dw_tutorial_v2' selle pärast esimest korda ära –
+  // nüüd saab helivalikud alati enne mängu algust teha). Heli EI käivitu
+  // page load'il – alles kasutaja nupuvajutuse peale (audio.start()).
+  const [tutorialOpen, setTutorialOpen] = useState(true)
+  const [audioOpen, setAudioOpen] = useState(false)
   const shownMissionsRef = useRef<Set<string>>(new Set())
 
   // Ava 3D vaade automaatselt, kui missioon jõuab rünnakufaasi
@@ -236,13 +238,9 @@ export default function App() {
     </button>
   )
 
-  // Tutorial briefing'u sulgemine (jäetakse meelde localStorage'sse)
+  // Intro briefing'u sulgemine – EI jäeta enam localStorage'sse meelde
+  // (briefing peab iga page load'il uuesti ilmuma, et helivalikud saaks teha)
   const dismissTutorial = () => {
-    try {
-      localStorage.setItem('dw_tutorial_v2', '1')
-    } catch {
-      /* ignore */
-    }
     setTutorialOpen(false)
   }
 
@@ -266,6 +264,10 @@ export default function App() {
           confirmFocus()
           break
         case 'cancel':
+          if (audioOpen) {
+            setAudioOpen(false)
+            break
+          }
           if (langMenuOpen) {
             setLangMenuOpen(false)
             break
@@ -307,7 +309,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen, audioOpen],
   )
 
   useGameInput({ onAction })
@@ -368,6 +370,16 @@ export default function App() {
             <Info size={12} /> {t('header.about')}
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
+          {/* Audio seaded: noodi ikoon avab eraldi screen'i (muusika/heli on-off,
+              järgmine lugu, 3 helitugevust) */}
+          <button
+            data-focusable
+            onClick={() => setAudioOpen(true)}
+            title={t('audio.title')}
+            style={{ padding: '4px 8px', display: 'flex', alignItems: 'center' }}
+          >
+            <Music size={14} color={audio.getSettings().musicOn ? 'var(--amber)' : 'var(--text-dim)'} />
+          </button>
           {/* Keelevalik: üks nupp (näitab aktiivset keelt), klikk avab dropdown'i */}
           <div style={{ position: 'relative' }}>
             <button
@@ -731,7 +743,10 @@ export default function App() {
       {scenarioPopupOpen && (
         <NewScenarioPopup
           initialDifficulty={difficulty}
-          onCreate={createScenario}
+          onCreate={(seed, diff) => {
+            audio.start() // kasutaja žest – muusika võib nüüd käivituda (kui SEES)
+            createScenario(seed, diff)
+          }}
           onClose={() => setScenarioPopupOpen(false)}
         />
       )}
@@ -739,12 +754,18 @@ export default function App() {
       {tutorialOpen && !state.started && !state.gameOver && (
         <ObjectivesOverlay
           onStart={() => {
+            audio.start() // kasutaja žest – muusika käivitub kui SEES (V4 esmalt)
             store.startCampaign()
             dismissTutorial()
           }}
-          onExplore={dismissTutorial}
+          onExplore={() => {
+            audio.start()
+            dismissTutorial()
+          }}
         />
       )}
+
+      {audioOpen && <AudioSettingsOverlay onClose={() => setAudioOpen(false)} />}
 
       {aboutOpen && <AboutPopup onClose={() => setAboutOpen(false)} />}
 

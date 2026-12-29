@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import type { Difficulty } from '../sim'
+import { AudioToggles } from './AudioToggles'
 import { useI18n } from '../i18n'
 
 interface Props {
@@ -96,6 +97,8 @@ export function NewScenarioPopup({ initialDifficulty, onCreate, onClose }: Props
             style={{ display: 'block', width: '100%', marginTop: 4, fontSize: 12 }}
           />
         </label>
+        {/* Samad helivalikud mis intro popup'is (vaikimisi SEES) */}
+        <AudioToggles />
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button data-focusable onClick={onClose}>
             <X size={13} /> {t('newscenario.cancel')}
