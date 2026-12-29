@@ -17,12 +17,13 @@ describe('soundsForEvent', () => {
     '/audio/dlg-en-target-hit.mp3',
   ]
 
-  it('player launch → whoosh + random launch variant', () => {
+  it("player launch → whoosh + random launch variant, DIALOOG ENNE whooshi", () => {
     const msg = 'LAUNCH: 3x Hammer → Airfield 17 (688 km, ETA 4590 ticks)'
     // deterministlik rng: 0 → esimene variant, 0.99 → viimane
     const first = soundsForEvent(msg, () => 0)
     expect(first?.sfx).toBe('/audio/sfx-launch.mp3')
     expect(first?.dialogue).toBe(LAUNCH_VARIANTS[0])
+    expect(first?.order).toBe('dialogue-first') // kasutaja reegel: dialoog→whoosh
     const last = soundsForEvent(msg, () => 0.999)
     expect(last?.dialogue).toBe(LAUNCH_VARIANTS[LAUNCH_VARIANTS.length - 1])
     // kõik rng väärtused annavad ühe variantidest
@@ -30,14 +31,16 @@ describe('soundsForEvent', () => {
       const s = soundsForEvent(msg, () => i / 50)
       expect(LAUNCH_VARIANTS).toContain(s?.dialogue)
       expect(s?.sfx).toBe('/audio/sfx-launch.mp3')
+      expect(s?.order).toBe('dialogue-first')
     }
   })
 
-  it('target destroyed → explosion + random hit variant', () => {
+  it('target destroyed → explosion + random hit variant, SFX ENNE dialoogi', () => {
     const msg = 'TARGET DESTROYED: Radar K-7 (mission m-12)'
     const first = soundsForEvent(msg, () => 0)
     expect(first?.sfx).toBe('/audio/sfx-explosion.mp3')
     expect(first?.dialogue).toBe(HIT_VARIANTS[0])
+    expect(first?.order).toBe('sfx-first')
     const last = soundsForEvent(msg, () => 0.999)
     expect(last?.dialogue).toBe(HIT_VARIANTS[HIT_VARIANTS.length - 1])
     for (let i = 0; i < 50; i++) {
@@ -57,7 +60,7 @@ describe('soundsForEvent', () => {
     }
   })
 
-  it('enemy attack wave → alarm + city-under-attack', () => {
+  it('enemy attack wave → alarm + city-under-attack, SFX ENNE', () => {
     for (const msg of [
       'ENEMY ATTACK WAVE: 3 missions inbound to Port Veln',
       'ENEMY RETALIATION WAVE: 2 missions inbound to Ostrav',
@@ -67,6 +70,7 @@ describe('soundsForEvent', () => {
       const s = soundsForEvent(msg)
       expect(s?.sfx).toBe('/audio/sfx-alarm.mp3')
       expect(s?.dialogue).toBe('/audio/dlg-en-city-under-attack.mp3')
+      expect(s?.order).toBe('sfx-first')
     }
   })
 
@@ -76,10 +80,11 @@ describe('soundsForEvent', () => {
     expect(s?.dialogue).toBeUndefined()
   })
 
-  it('city lost → explosion + city-lost line', () => {
+  it('city lost → explosion + city-lost line, SFX ENNE', () => {
     const s = soundsForEvent('Front line pushed back west (-60 km) – Port Veln lost')
     expect(s?.sfx).toBe('/audio/sfx-explosion.mp3')
     expect(s?.dialogue).toBe('/audio/dlg-en-city-lost.mp3')
+    expect(s?.order).toBe('sfx-first')
   })
 
   it('player FOB operational → line only', () => {
@@ -88,12 +93,13 @@ describe('soundsForEvent', () => {
     expect(s?.sfx).toBeUndefined()
   })
 
-  it('enemy FOB detected → alarm + line', () => {
+  it('enemy FOB detected → alarm + line, SFX ENNE', () => {
     const s = soundsForEvent(
       'ENEMY FOB detected: Enemy FOB Able under construction near the front (~180s) – strike it before it becomes operational!',
     )
     expect(s?.sfx).toBe('/audio/sfx-alarm.mp3')
     expect(s?.dialogue).toBe('/audio/dlg-en-enemy-fob-detected.mp3')
+    expect(s?.order).toBe('sfx-first')
   })
 
   it('victory and defeat lines', () => {

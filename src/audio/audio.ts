@@ -201,6 +201,45 @@ class AudioManager {
     this.dialogueEl.volume = this.settings.dialogueVolume
     this.dialogueEl.play().catch(() => {})
   }
+
+  /** Dialoog ENNE ja sfx PÄRAST dialoogi lõppu (launch: „Confirmed" → whoosh).
+   *  Turvataimer mängib sfx'i hiljemalt 5 s pärast, kui 'ended' ei tule. */
+  playDialogueThenSfx(dialogueSrc: string, sfxSrc: string): void {
+    if (!this.settings.sfxOn) return
+    if (!this.dialogueEl) this.dialogueEl = new Audio()
+    const el = this.dialogueEl
+    let done = false
+    const playSfxOnce = () => {
+      if (done) return
+      done = true
+      this.playSfx(sfxSrc)
+    }
+    el.src = dialogueSrc
+    el.volume = this.settings.dialogueVolume
+    el.addEventListener('ended', playSfxOnce, { once: true })
+    el.play()
+      .then(() => setTimeout(playSfxOnce, 5000))
+      .catch(() => playSfxOnce())
+  }
+
+  /** Sfx ENNE ja dialoog PÄRAST sfx'i lõppu (tabamus: plahvatus → „Direct hit"). */
+  playSfxThenDialogue(sfxSrc: string, dialogueSrc: string): void {
+    if (!this.settings.sfxOn) return
+    const el = new Audio(sfxSrc)
+    el.volume = this.settings.sfxVolume
+    this.sfxPool.push(el)
+    let done = false
+    const playDialogueOnce = () => {
+      if (done) return
+      done = true
+      this.sfxPool = this.sfxPool.filter((x) => x !== el)
+      this.playDialogue(dialogueSrc)
+    }
+    el.addEventListener('ended', playDialogueOnce, { once: true })
+    el.play()
+      .then(() => setTimeout(playDialogueOnce, 4000))
+      .catch(() => playDialogueOnce())
+  }
 }
 
 export const audio = new AudioManager()

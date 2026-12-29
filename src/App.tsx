@@ -340,8 +340,13 @@ export default function App() {
       if (seen.has(key)) continue
       seen.add(key)
       const s = soundsForEvent(e.message)
-      if (s?.sfx) audio.playSfx(s.sfx)
-      if (s?.dialogue) audio.playDialogue(s.dialogue)
+      if (s?.dialogue && s?.sfx) {
+        // Järjekord väldib kattumist: launch = dialoog→whoosh (kasutaja reegel),
+        // teised paarid = sfx→dialoog (nt plahvatus→„Direct hit")
+        if (s.order === 'dialogue-first') audio.playDialogueThenSfx(s.dialogue, s.sfx)
+        else audio.playSfxThenDialogue(s.sfx, s.dialogue)
+      } else if (s?.sfx) audio.playSfx(s.sfx)
+      else if (s?.dialogue) audio.playDialogue(s.dialogue)
     }
     // NB: TAHTLIKULT ilma deps massiivita – store muteerib state.events
     // massiivi kohapeal (viide ei muutu), seega [state.events] dep ei

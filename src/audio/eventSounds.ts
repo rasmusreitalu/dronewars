@@ -9,6 +9,8 @@
 export interface EventSound {
   sfx?: string // /audio/... fail (sfx bus)
   dialogue?: string // /audio/... fail (dialogue bus)
+  /** Kui mõlemad olemas: kumba enne mängida (et ei kattuks ja mõlemast saaks aru) */
+  order?: 'dialogue-first' | 'sfx-first'
 }
 
 const A = (f: string) => `/audio/${f}`
@@ -40,10 +42,12 @@ export function soundsForEvent(message: string, rng: () => number = Math.random)
 
   // Mängija tegevused
   if (message.startsWith('LAUNCH:')) {
-    return { sfx: A('sfx-launch.mp3'), dialogue: pick(LAUNCH_LINES, rng) }
+    // Kasutaja reegel: kõigepealt dialoog, siis whoosh
+    return { sfx: A('sfx-launch.mp3'), dialogue: pick(LAUNCH_LINES, rng), order: 'dialogue-first' }
   }
   if (message.startsWith('TARGET DESTROYED:')) {
-    return { sfx: A('sfx-explosion.mp3'), dialogue: pick(HIT_LINES, rng) }
+    // Plahvatus enne, kinnitus pärast („Direct hit" pärast boom'i)
+    return { sfx: A('sfx-explosion.mp3'), dialogue: pick(HIT_LINES, rng), order: 'sfx-first' }
   }
   if (message.startsWith('R&D complete:')) {
     return { dialogue: pick(RND_LINES, rng) }
@@ -54,21 +58,21 @@ export function soundsForEvent(message: string, rng: () => number = Math.random)
 
   // Vaenlase tegevus / hoiatused
   if (message.startsWith('ENEMY FOB detected:')) {
-    return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-enemy-fob-detected.mp3') }
+    return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-enemy-fob-detected.mp3'), order: 'sfx-first' }
   }
   if (
     message.startsWith('ENEMY ATTACK') ||
     message.startsWith('ENEMY RETALIATION') ||
     message.startsWith('ENEMY STRIKE INBOUND')
   ) {
-    return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-city-under-attack.mp3') }
+    return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-city-under-attack.mp3'), order: 'sfx-first' }
   }
   if (message.startsWith('ENEMY STRIKE on')) {
     return { sfx: A('sfx-explosion.mp3') }
   }
   // Linna kaotus: "Front line pushed back west (-60 km) – <nimi> lost"
   if (message.startsWith('Front line pushed back west') && message.endsWith(' lost')) {
-    return { sfx: A('sfx-explosion.mp3'), dialogue: A('dlg-en-city-lost.mp3') }
+    return { sfx: A('sfx-explosion.mp3'), dialogue: A('dlg-en-city-lost.mp3'), order: 'sfx-first' }
   }
   if (message.startsWith('FOB DESTROYED:')) {
     return { sfx: A('sfx-explosion.mp3') }
