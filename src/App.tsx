@@ -55,7 +55,7 @@ const SPEEDS = [1, 2, 4, 8]
 export default function App() {
   const { t, lang, setLang } = useI18n()
   const [store, setStore] = useState(() => new GameStore(Math.floor(Math.random() * 1e9)))
-  const { state, alpha } = useGameSnapshot(store)
+  const { state, alpha, version } = useGameSnapshot(store)
   useGameLoop(store)
 
   // Raskusaste (uus stsenaarium valib popup'is koos seed'iga)
@@ -571,6 +571,7 @@ export default function App() {
           <MapView
             state={state}
             alpha={alpha}
+            version={version}
             selectedTargetId={selectedTargetId}
             selectedCityId={selectedCityId}
             selectedFobId={selectedFobId}

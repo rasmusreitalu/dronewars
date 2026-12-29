@@ -25,6 +25,10 @@ export interface GameSnapshot {
   // 0..1 – kui kaugel on järgmine tick; renderdus interpoleerib sellega
   // droonide asukohta, et liikumine oleks 60 fps sujuv, mitte tick'i kaupa hüppav.
   alpha: number
+  // DW06: monotonically kasvav versiooninumber – suureneb iga emit'i korral.
+  // Kuna state'i viide ei muutu (muteeritakse kohapeal), peavad React effect'id
+  // saama usaldusväärse signaali, et midagi muutus (nt pausil kaardi redraw).
+  version: number
 }
 
 // Hoiab mänguseisundit väljaspool React'i; React tellib snapshot'e.
@@ -36,13 +40,14 @@ export class GameStore {
   private listeners = new Set<() => void>()
   private acc = 0
   private alpha = 0
+  private version = 0 // DW06: emit'i versiooniloendur
   private rafId: number | null = null
   private lastFrameTime = 0
   private lastInteraction = 0 // performance.now() – auto-pausi taimer
 
   constructor(seed: number, difficulty: Difficulty = 'veteran') {
     this.state = createInitialState(seed, difficulty)
-    this.snapshot = { state: this.state, alpha: 0 }
+    this.snapshot = { state: this.state, alpha: 0, version: 0 }
     this.lastInteraction = performance.now()
   }
 
@@ -66,7 +71,7 @@ export class GameStore {
   }
 
   private emit(): void {
-    this.snapshot = { state: this.state, alpha: this.alpha }
+    this.snapshot = { state: this.state, alpha: this.alpha, version: ++this.version }
     this.listeners.forEach((fn) => fn())
   }
 

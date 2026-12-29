@@ -18,6 +18,7 @@ import { useI18n } from '../../i18n'
 interface Props {
   state: GameState
   alpha: number // 0..1 interpolatsioon järgmise tick'ini (sujuv 60 fps liikumine)
+  version: number // DW06: store'i emit'i loendur – tagab redraw ka pausil
   selectedTargetId: string | null
   selectedCityId: string | null
   selectedFobId: string | null
@@ -235,7 +236,7 @@ function drawTargetIcon(
   }
 }
 
-export function MapView({ state, alpha, selectedTargetId, selectedCityId, selectedFobId, onSelectTarget, onSelectCity, onSelectFOB, fobPlacementMode, onPlaceFOB }: Props) {
+export function MapView({ state, alpha, version, selectedTargetId, selectedCityId, selectedFobId, onSelectTarget, onSelectCity, onSelectFOB, fobPlacementMode, onPlaceFOB }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const terrainRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null)
   const [view, setView] = useState<View>({ ...INITIAL_VIEW })
@@ -743,7 +744,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
     ctx.fill()
     ctx.font = 'bold 11px sans-serif'
     ctx.fillText('N', nx - 4, ny + 20)
-  }, [state, alpha, view, selectedTargetId, selectedCityId, selectedFobId, fobPlacementMode, worldToScreen])
+  }, [state, alpha, version, view, selectedTargetId, selectedCityId, selectedFobId, fobPlacementMode, worldToScreen])
 
   // Zoom: center-anchored, clamped so you can never zoom out past the full map
   const onWheel = (e: React.WheelEvent) => {
