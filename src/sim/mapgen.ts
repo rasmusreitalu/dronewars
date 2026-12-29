@@ -195,15 +195,44 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
   }
 
   // Player cities (west of the front line, x capped at 600)
+  // REVIEW-002 C1/C2: kui juhuslikud katsed ebaõnnestuvad, EI aktsepteerita
+  // viimast valet kandidaati vaikselt — deterministlik piiratud grid-search
+  // fallback leiab koha, mis MAKSIMEERIB minimaalset kaugust olemasolevatele.
   const cities: City[] = []
   for (let i = 0; i < 12; i++) {
     let pos: Vec2 = { x: 0, y: 0 }
+    let found = false
     for (let attempt = 0; attempt < 80; attempt++) {
       const y = range(rng, 100, WORLD_H - 100)
       const maxX = Math.min(frontX(front, y) - 200, 600)
       const x = range(rng, 100, Math.max(150, maxX))
       pos = { x, y }
-      if (cities.every((c) => Math.hypot(c.pos.x - x, c.pos.y - y) > 225)) break
+      if (cities.every((c) => Math.hypot(c.pos.x - x, c.pos.y - y) > 225)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      // Deterministlik bounded fallback: grid-search üle kehtiva ala,
+      // vali kandidaat, mille minimaalne kaugus olemasolevatesse linnadesse
+      // on suurim. RNG-d ei tarbita — deterministlik sama seed'i jaoks.
+      let bestPos: Vec2 = { x: 150, y: 100 }
+      let bestMinDist = -1
+      for (let gy = 100; gy <= WORLD_H - 100; gy += 40) {
+        const maxX = Math.min(frontX(front, gy) - 200, 600)
+        const limitX = Math.max(150, maxX)
+        for (let gx = 100; gx <= limitX; gx += 40) {
+          const minDist =
+            cities.length === 0
+              ? Infinity
+              : Math.min(...cities.map((c) => Math.hypot(c.pos.x - gx, c.pos.y - gy)))
+          if (minDist > bestMinDist) {
+            bestMinDist = minDist
+            bestPos = { x: gx, y: gy }
+          }
+        }
+      }
+      pos = bestPos
     }
     cities.push({
       id: `city-${i}`,
@@ -225,12 +254,37 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
   for (let i = 0; i < 40; i++) {
     const kind = kinds[i % kinds.length]
     let pos: Vec2 = { x: 0, y: 0 }
+    let found = false
     for (let attempt = 0; attempt < 100; attempt++) {
       const y = range(rng, 100, WORLD_H - 100)
       const minX = frontX(front, y) + 150
       const x = range(rng, Math.min(minX, WORLD_W - 150), WORLD_W - 100)
       pos = { x, y }
-      if (targets.every((t) => Math.hypot(t.pos.x - x, t.pos.y - y) > 175)) break
+      if (targets.every((t) => Math.hypot(t.pos.x - x, t.pos.y - y) > 175)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      // REVIEW-002 C2: deterministlik bounded fallback — grid-search ida alas,
+      // maksimeerib minimaalse kauguse olemasolevatesse sihtmärkidesse.
+      let bestPos: Vec2 = { x: WORLD_W - 200, y: 100 }
+      let bestMinDist = -1
+      for (let gy = 100; gy <= WORLD_H - 100; gy += 40) {
+        const minX = frontX(front, gy) + 150
+        const startX = Math.min(minX, WORLD_W - 150)
+        for (let gx = startX; gx <= WORLD_W - 100; gx += 40) {
+          const minDist =
+            targets.length === 0
+              ? Infinity
+              : Math.min(...targets.map((t) => Math.hypot(t.pos.x - gx, t.pos.y - gy)))
+          if (minDist > bestMinDist) {
+            bestMinDist = minDist
+            bestPos = { x: gx, y: gy }
+          }
+        }
+      }
+      pos = bestPos
     }
     // SAM sites are the path-clearing targets: strong, wide AD zones
     const airDefense = kind === 'sam' ? range(rng, 0.5, 0.95) : range(rng, 0.15, 0.85)
@@ -296,8 +350,101 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
       starterPlaced = true
     }
   }
-  // Kui sobivat kohta ei leitud (väga ebatõenäoline), jäävad algsed asukohad,
-  // mis läbisid juba peatsükli spacing kontrolli.
+
+  // REVIEW-002 C2: deterministlik bounded fallback kui juhuslikud katsed ebaõnnestusid.
+  if (!starterPlaced) {
+    // Samm 1: grid-search y0 üle kogu kaardi — leia koht, kus MÕLEMAD
+    // spacing piirangud on täidetud. Kui sellist kohta pole, vali vähima
+    // rikkumisega koht.
+    let bestY0 = -1
+    let bestScore = -Infinity
+    for (let gy = 250; gy <= WORLD_H - 250; gy += 20) {
+      const fx0 = frontX(front, gy)
+      const newCityPos = { x: fx0 - 250, y: gy }
+      const newTargetPos = { x: fx0 + 200, y: gy }
+      const cityMinDist =
+        cities.length <= 1
+          ? Infinity
+          : Math.min(
+              ...cities.slice(1).map((c) => Math.hypot(c.pos.x - newCityPos.x, c.pos.y - newCityPos.y)),
+            )
+      const targetMinDist =
+        targets.length <= 1
+          ? Infinity
+          : Math.min(
+              ...targets.slice(1).map((t) => Math.hypot(t.pos.x - newTargetPos.x, t.pos.y - newTargetPos.y)),
+            )
+      const cityOk = cityMinDist >= 225
+      const targetOk = targetMinDist >= 175
+      let score: number
+      if (cityOk && targetOk) {
+        score = 1_000_000 + Math.min(cityMinDist, targetMinDist)
+      } else {
+        const violation =
+          Math.max(0, 225 - cityMinDist) + Math.max(0, 175 - targetMinDist)
+        score = -violation
+      }
+      if (score > bestScore) {
+        bestScore = score
+        bestY0 = gy
+      }
+    }
+    if (bestY0 >= 0 && bestScore > 0) {
+      // Leiti täiesti kehtiv koht
+      const fx0 = frontX(front, bestY0)
+      cities[0].pos = { x: fx0 - 250, y: bestY0 }
+      targets[0].pos = { x: fx0 + 200, y: bestY0 }
+      targets[0].zone.x = targets[0].pos.x
+      targets[0].zone.y = targets[0].pos.y
+      starterPlaced = true
+    }
+  }
+
+  // Samm 2 (final fallback): kui ikka veel starter pair'i pole paigaldatud,
+  // kontrolli kas MÕNI sihtmärk on juba Shrike'i ulatuses (800km) MÕnest linnast.
+  // Kui mitte, liiguta targets[0] MÕNE linna lähedale kehtivasse kohta.
+  // REVIEW-002: rinne buffer on siin +50 (mitte +150 nagu tavalisel placement'il),
+  // sest muidu võivad linnad (x≤600) ja rinne (x~1200+) olla liiga kaugel.
+  if (!starterPlaced) {
+    const SHRIKE_RANGE = 800
+    const hasStarter = targets.some((t) =>
+      cities.some((c) => Math.hypot(c.pos.x - t.pos.x, c.pos.y - t.pos.y) <= SHRIKE_RANGE),
+    )
+    if (!hasStarter) {
+      // Laiem grid-search: proovi KÕIKI linnu, lõdvem rinne buffer (+50),
+      // et mahutada sihtmärk Shrike'i ulatusse ka siis, kui rinne on kaugel idas.
+      let bestPos: Vec2 | null = null
+      let bestDist = Infinity
+      for (const city of cities) {
+        for (let angle = 0; angle < 360; angle += 5) {
+          for (let dist = 200; dist <= 780; dist += 20) {
+            const rad = (angle * Math.PI) / 180
+            const tx = city.pos.x + Math.cos(rad) * dist
+            const ty = city.pos.y + Math.sin(rad) * dist
+            // Peab olema rindest ida pool (lõdvem buffer +50 starter'i jaoks)
+            if (tx <= frontX(front, ty) + 50) continue
+            if (tx > WORLD_W - 100 || ty < 100 || ty > WORLD_H - 100) continue
+            const ok = targets
+              .slice(1)
+              .every((t) => Math.hypot(t.pos.x - tx, t.pos.y - ty) >= 175)
+            if (!ok) continue
+            if (dist < bestDist) {
+              bestDist = dist
+              bestPos = { x: tx, y: ty }
+            }
+          }
+        }
+      }
+      if (bestPos) {
+        targets[0].pos = bestPos
+        targets[0].zone.x = bestPos.x
+        targets[0].zone.y = bestPos.y
+        starterPlaced = true
+      }
+    } else {
+      starterPlaced = true // starter opportunity juba olemas
+    }
+  }
 
   return { map, cities, targets }
 }
