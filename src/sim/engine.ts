@@ -344,28 +344,41 @@ function buildRoute(state: GameState, target: Target): { route: Vec2[]; cum: num
 }
 
 /**
- * Hinda riski: maksimaalne intel-põhine AA tugevus teekonnal +
- * terminal AA sihtmärgi enda kohal. Hävitatud sihtmärgi risk on 0.
+ * Hinda riski: simuleeri attritsiooni TÄPSELT nagu engine teeb – tick'i kaupa
+ * mööda route'i drooni kiirusega, akumuleerides lossChanceAccum nagu päris sim.
+ * Kasutab AINULT mängijale teadaolevat luuret (intel), mitte tõelist tugevust.
+ * Tagastab eeldatava en-route kaotuse tõenäosuse ühe drooni kohta (0..1).
+ * (DW02: varem võttis max tsooni tugevuse + terminali, ignoreerides kiirust –
+ *  tulemus oli 100% risk, kuigi tegelikult jõudsid kõik droonid kohale.)
  */
 export function estimateRisk(state: GameState, target: Target, droneType: DroneType): number {
   if (target.destroyed) return 0
   const { route, cum, length } = buildRoute(state, target)
-  let maxZone = 0
-  const steps = Math.min(240, Math.max(10, Math.floor(length / 25)))
-  for (let i = 0; i <= steps; i++) {
-    const p = pointAtRoute(route, cum, (i / steps) * length)
+
+  // Simuleeri tick'i kaupa täpselt nagu engine'i missioonitsükkel:
+  // iga tick liigub droon dt.speed km ja akumuleerib AA tsoonides lossChance.
+  let accum = 0
+  let flown = 0
+  const speed = droneType.speed
+  let guard = 0
+  while (flown < length && guard < 50000) {
+    const pos = pointAtRoute(route, cum, flown)
     for (const t of state.targets) {
-      if (t.destroyed) continue
-      const d = dist(p, { x: t.zone.x, y: t.zone.y })
+      if (t.destroyed || t.zone.strength <= 0) continue
+      const d = dist(pos, { x: t.zone.x, y: t.zone.y })
       if (d < t.zone.radius) {
-        const known = t.intel.knownAirDefense * t.intel.confidence
-        const strength = known * (1 - d / t.zone.radius)
-        if (strength > maxZone) maxZone = strength
+        // Kasuta AINULT mängijale teadaolevat infot (intel confidence-ga kaalutud)
+        const knownStrength = t.intel.knownAirDefense * t.intel.confidence
+        accum += knownStrength * (1 - d / t.zone.radius) * AA_ATTRITION_PER_TICK
       }
     }
+    flown += speed
+    guard++
   }
-  const terminal = target.intel.knownAirDefense * target.intel.confidence
-  return Math.min(1, Math.max(0, maxZone + terminal * 0.5))
+
+  // En-route kaotuse tõenäosus: accum ≥ 1 tähendab, et vähemalt üks droon
+  // läheb eeldatavasti kaotsi. Cap 1 juures (100%).
+  return Math.min(1, accum)
 }
 
 /** Planeeri missioon: tagasta kaugus, ETA tick'ides ja riskihinnang. */

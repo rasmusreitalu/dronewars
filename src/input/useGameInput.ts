@@ -14,24 +14,16 @@ export function useGameInput({ onAction }: Handlers): void {
     const onKey = (e: KeyboardEvent) => {
       const action = keyboardToAction(e)
       if (!action) return
-      // Vormiväljas (input/select/textarea) jäävad nooled/Enter/tähed välja
-      // enda kätte, AGA globaalsed klahvid töötavad alati:
-      // P = paus, +/- = kiirus, Esc = tagasi. Nii töötab paus ka siis,
-      // kui fookus on planeerimisvormi väljal (muidu tundus, et paus ei tööta).
+      // DW13: vormiväljas (input/select/textarea) lähevad KÕIK trükitähed
+      // (sh p, +, -, w, a, s, d) välja enda kätte – ainult Esc jääb globaalseks
+      // (sulgemiseks/tagasi). Varem varastasid P/+/- väljadelt tähti ("Depot"→"Deot").
       const target = e.target as HTMLElement | null
       const inFormField =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'SELECT' ||
           target.tagName === 'TEXTAREA')
-      if (inFormField) {
-        const isGlobalKey =
-          action === 'toggle-pause' ||
-          action === 'speed-up' ||
-          action === 'speed-down' ||
-          e.key === 'Escape'
-        if (!isGlobalKey) return
-      }
+      if (inFormField && e.key !== 'Escape') return
       e.preventDefault()
       handlerRef.current(action)
     }

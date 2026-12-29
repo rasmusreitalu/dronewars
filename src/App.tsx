@@ -88,6 +88,8 @@ export default function App() {
 
   // Ava 3D vaade automaatselt, kui missioon jõuab rünnakufaasi
   // (või lõpetati äsja – kõrge kiiruse puhul võib 'attacking' faas frame'de vahele jääda)
+  // DW06: TAHTLIKULT ilma deps massiivita – store muteerib state'i kohapeal
+  // (sama viide), seega [state] dep ei käivitaks effect'i kunagi uute missioonide peale.
   useEffect(() => {
     for (const m of state.missions) {
       if (m.side !== 'player') continue // 3D vaade ainult mängija missioonidele
@@ -102,7 +104,18 @@ export default function App() {
         break
       }
     }
-  }, [state])
+  })
+
+  // DW09: kui relokeeritav FOB hävib (või kaob), tühista relokatsioonirežiim
+  useEffect(() => {
+    if (relocatingFobId) {
+      const fob = state.fobs.find((f) => f.id === relocatingFobId)
+      if (!fob || fob.destroyed) {
+        setRelocatingFobId(null)
+        setFobError(null)
+      }
+    }
+  })
 
   const attackMission = attackMissionId
     ? (state.missions.find((m) => m.id === attackMissionId) ?? null)
@@ -289,6 +302,17 @@ export default function App() {
             setAboutOpen(false)
             break
           }
+          // DW09: Esc/B tühistab alati FOB relokatsiooni- ja ehitusrežiimi
+          if (relocatingFobId) {
+            setRelocatingFobId(null)
+            setFobError(null)
+            break
+          }
+          if (fobMode) {
+            setFobMode(false)
+            setFobError(null)
+            break
+          }
           if (state.gameOver && !gameOverDismissed) {
             setGameOverDismissed(true)
             break
@@ -310,7 +334,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen, audioOpen],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen, audioOpen, relocatingFobId, fobMode],
   )
 
   useGameInput({ onAction })
@@ -604,7 +628,14 @@ export default function App() {
                     </strong>
                     <button
                       data-focusable
-                      onClick={() => setSelectedFobId(null)}
+                      onClick={() => {
+                        setSelectedFobId(null)
+                        // DW09: X tühistab ka relokatsioonirežiimi
+                        if (relocatingFobId === selectedFobId) {
+                          setRelocatingFobId(null)
+                          setFobError(null)
+                        }
+                      }}
                       style={{ padding: '2px 6px' }}
                       title={t('sidebar.close')}
                     >
@@ -815,7 +846,12 @@ export default function App() {
       {state.gameOver && !gameOverDismissed && (
         <GameOverOverlay
           state={state}
-          onNewScenario={() => setScenarioPopupOpen(true)}
+          onNewScenario={() => {
+            // DW07: peida Game Over ENNE New Scenario avamist – muidu jääb
+            // uus dialoog Game Over'i taha (z-index konflikt, nupp ei kliki)
+            setGameOverDismissed(true)
+            setScenarioPopupOpen(true)
+          }}
           onClose={() => setGameOverDismissed(true)}
         />
       )}
