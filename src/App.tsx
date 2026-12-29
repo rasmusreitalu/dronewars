@@ -348,7 +348,7 @@ export default function App() {
         <h1 className="logo">
           <Crosshair size={18} strokeWidth={2.2} />
           DroneWars
-          <span className="logo-version">v0.2</span>
+          <span className="logo-version">v0.3</span>
         </h1>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {!state.started && (

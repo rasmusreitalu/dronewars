@@ -37,7 +37,7 @@ export function AboutPopup({ onClose }: Props) {
       >
         <h2 style={{ marginTop: 0, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20 }}>
           <Crosshair size={20} style={{ color: 'var(--amber)' }} />
-          DroneWars <span className="logo-version">v0.2</span>
+          DroneWars <span className="logo-version">v0.3</span>
         </h2>
         <p style={{ margin: '6px 0' }}>{t('about.intro')}</p>
         <p style={{ color: 'var(--amber)', fontSize: 12, margin: '6px 0' }}>
