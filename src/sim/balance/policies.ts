@@ -92,10 +92,12 @@ const novice: Policy = {
       toggleRepairBoost(s, hurt.id)
       return
     }
-    // AD: ehitab aeg-ajalt (30% sammust) kõige ohustatumale AD-ta linnale
+    // AD: ehitab aeg-ajalt (30% sammust) kõige ohustatumale linnale, mille
+    // AD on alla taseme 2 (linnad alustavad juba tasemega 1 – varem otsis
+    // policy taset 0, mida kunagi ei eksisteerinud)
     if (r() < 0.3) {
       const noAD = s.cities
-        .filter((c) => !c.destroyed && c.adLevel === 0 && c.adBuilding === 0)
+        .filter((c) => !c.destroyed && c.adLevel < 2 && c.adBuilding === 0)
         .sort((a, b) => b.pos.x - a.pos.x)[0]
       if (noAD) {
         buildAD(s, noAD.id)

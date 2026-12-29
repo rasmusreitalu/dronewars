@@ -150,6 +150,10 @@ export const TUNING = {
   adBuildTicks: AD_BUILD_TICKS, // AD patarei ehitusaeg
   frontShiftMax: 1000, // rinde nihke lagi idas (oli 600 – tõstetud, et FOB-id saaksid lõppmängus kaasa liikuda)
   fobMaxDistFromFront: 400, // FOB max kaugus rindest idas (700 proovitud A/B-ga – ei parandanud, sügavamad FOB-id tõmbavad rohkem vaenlase tuld)
+  researchProductionEffect: 0.15, // R&D production efekt/tase (buildTime -15%)
+  researchSpeedEffect: 0.15, // R&D speed efekt/tase (kang: 0.20 – A/B mõõtmisel)
+  researchPayloadEffect: 0.2, // R&D payload efekt/tase (kang: 0.25 – A/B mõõtmisel)
+  startingAdLevel: 1, // linnade stardi-AD tase (mapgen'is juba 1; kang: 2 – A/B mõõtmisel)
 }
 
 /** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
@@ -224,6 +228,7 @@ export const ENEMY_TIER_MAX = 5
 
 export function createInitialState(seed: number = 42, difficulty: Difficulty = 'veteran'): GameState {
   const { map, cities, targets } = generateWorld(seed)
+  for (const c of cities) c.adLevel = TUNING.startingAdLevel // stardi-AD (TUNING kaudu A/B-itav)
   const droneTypes = DRONE_TYPES.map((d) => ({ ...d }))
   return {
     tick: 0,
@@ -885,11 +890,11 @@ export function tick(state: GameState): void {
       } else {
         for (const dt of state.droneTypes) {
           if (branch === 'production') {
-            dt.buildTime = Math.max(20, Math.round(dt.buildTime * (1 - RESEARCH_EFFECT.production)))
+            dt.buildTime = Math.max(20, Math.round(dt.buildTime * (1 - TUNING.researchProductionEffect)))
           } else if (branch === 'speed') {
-            dt.speed = dt.speed * (1 + RESEARCH_EFFECT.speed)
+            dt.speed = dt.speed * (1 + TUNING.researchSpeedEffect)
           } else {
-            dt.payload = Math.round(dt.payload * (1 + RESEARCH_EFFECT.payload))
+            dt.payload = Math.round(dt.payload * (1 + TUNING.researchPayloadEffect))
           }
         }
         addEvent(state, `R&D complete: ${branch} level ${nextLevel}`)
