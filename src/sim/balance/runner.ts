@@ -47,7 +47,7 @@ export function runCampaign(
 ): CampaignMetrics {
   const s = createInitialState(seed, difficulty)
   s.started = true // UI teeb seda "Start campaign" nupust; headless runner peab sama tegema
-  const total = s.targets.length
+  const initialTargets = s.targets.length // DW10: algne sihtmärkide arv (ilma dünaamiliselt lisatud FOB-ideta)
   const citiesTotal = s.cities.length
   let dangerTick: number | null = null
   let endgameTick: number | null = null
@@ -71,17 +71,17 @@ export function runCampaign(
       }
     }
 
+    // DW10: kasuta s.tick'i (mitte loop'i muutujat) ja LIVE sihtmärkide arvu
     const held = s.cities.filter((c) => !c.destroyed).length
     const destroyed = s.targets.filter((t) => t.destroyed).length
-    if (dangerTick === null && held <= 3) dangerTick = tick
-    if (endgameTick === null && destroyed >= total - 3) endgameTick = tick
+    const liveTotal = s.targets.length // dünaamiliselt lisatud vaenlase FOB-id kaasa arvatud
+    if (dangerTick === null && held <= 3) dangerTick = s.tick
+    if (endgameTick === null && destroyed >= liveTotal - 3) endgameTick = s.tick
     // "Point of no return": kas pool on sisuliselt otsustatud?
-    // Kaotus läheneb, kui linnu on ≤2 JA vaenlase laine on teel;
-    // võit läheneb, kui hävitatud ≥ total-5 JA mängijal on veel varusid.
     if (decidedTick === null) {
       const losing = held <= 2 && s.missions.some((m) => m.side === 'enemy' && m.status === 'enroute')
-      const winning = destroyed >= total - 5 && countAssets(s) > 0
-      if (losing || winning) decidedTick = tick
+      const winning = destroyed >= liveTotal - 5 && countAssets(s) > 0
+      if (losing || winning) decidedTick = s.tick
     }
   }
 
@@ -95,7 +95,7 @@ export function runCampaign(
     ticks: s.tick,
     minutes: Math.round((s.tick * SIM_TICK_MS) / 60000),
     targetsDestroyed: s.targets.filter((t) => t.destroyed).length,
-    targetsTotal: total,
+    targetsTotal: s.targets.length, // DW10: lõplik arv koos dünaamiliselt lisatud sihtmärkidega
     citiesHeld: s.cities.filter((c) => !c.destroyed).length,
     citiesTotal,
     frontShift: s.frontShift,
