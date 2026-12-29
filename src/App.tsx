@@ -86,13 +86,18 @@ export default function App() {
   const [audioOpen, setAudioOpen] = useState(false)
   const shownMissionsRef = useRef<Set<string>>(new Set())
 
-  // Ava 3D vaade automaatselt, kui missioon jõuab rünnakufaasi
-  // (või lõpetati äsja – kõrge kiiruse puhul võib 'attacking' faas frame'de vahele jääda)
-  // DW06: TAHTLIKULT ilma deps massiivita – store muteerib state'i kohapeal
-  // (sama viide), seega [state] dep ei käivitaks effect'i kunagi uute missioonide peale.
+  // 3D RÜNNAKUVAADE AJUTISELT VÄLJAS (owner'i soov):
+  // "korista praegu ajutiselt ära 3d rünnakute näitamine kui assetid sihtmärgini
+  //  jõuavad. toome need hiljem tagasi parendatud kujul ainult nende sündmuste
+  //  jaoks kui rünnakuga mingi objekt maha tõmmatakse."
+  // Auto-open effect on kommenteeritud välja — AttackScene kood jääb alles
+  // hilisemaks taastamiseks (ainult TARGET DESTROYED sündmuste jaoks).
+  // TODO(re-enable): taasta ainult target.destroyed ülemineku tuvastamisel,
+  // mitte iga 'attacking'/'completed' missiooni pealt.
+  /*
   useEffect(() => {
     for (const m of state.missions) {
-      if (m.side !== 'player') continue // 3D vaade ainult mängija missioonidele
+      if (m.side !== 'player') continue
       if (shownMissionsRef.current.has(m.id)) continue
       const justResolved =
         (m.status === 'completed' || m.status === 'failed') &&
@@ -105,6 +110,7 @@ export default function App() {
       }
     }
   })
+  */
 
   // DW09: kui relokeeritav FOB hävib (või kaob), tühista relokatsioonirežiim
   useEffect(() => {
@@ -738,7 +744,10 @@ export default function App() {
             {/* Aktiivsed missioonid – annab ruumi, kui missiooni planeerimine on pikk */}
             <div style={{ maxHeight: 170, overflowY: 'auto', flexShrink: 1, minHeight: 60 }}>
               <h3 style={{ margin: '0 0 6px' }}>{t('sidebar.activeMissions')}</h3>
-              <OperationsPanel state={state} store={store} onShow3D={(id) => setAttackMissionId(id)} />
+              {/* 3D rünnakuvaade ajutiselt väljas (owner'i soov) — onShow3D prop
+                  eemaldatud, seega OperationsPanel'i 3D nupp ei renderdu.
+                  AttackScene kood jääb alles hilisemaks taastamiseks. */}
+              <OperationsPanel state={state} store={store} />
             </div>
 
             {/* Event log – paremal, võtab ülejäänud kõrguse (võib kahaneda) */}
