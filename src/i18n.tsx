@@ -258,6 +258,7 @@ const EN: Record<string, string> = {
   'audio.volumeSfx': 'Sound effects volume',
   'audio.volumeDialogue': 'Dialogue volume',
   'audio.close': 'Close',
+  'audio.test': 'Test sounds',
 
   // AboutPopup
   'about.intro':
@@ -564,6 +565,7 @@ const ET: Record<string, string> = {
   'audio.volumeSfx': 'Heliefektide helitugevus',
   'audio.volumeDialogue': 'Dialoogi helitugevus',
   'audio.close': 'Sulge',
+  'audio.test': 'Testi helisid',
 
   // AboutPopup
   'about.intro':

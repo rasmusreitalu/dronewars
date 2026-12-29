@@ -343,7 +343,11 @@ export default function App() {
       if (s?.sfx) audio.playSfx(s.sfx)
       if (s?.dialogue) audio.playDialogue(s.dialogue)
     }
-  }, [state.events])
+    // NB: TAHTLIKULT ilma deps massiivita – store muteerib state.events
+    // massiivi kohapeal (viide ei muutu), seega [state.events] dep ei
+    // käivitaks effect'i kunagi uute sündmuste peale. Iga emit = uus
+    // snapshot = render = see effect; seen-set välistab topeltmängimise.
+  })
 
   // Sisendid, mis ei lähe action'ite kaudu – lähtestavad auto-pausi taimeri
   useEffect(() => {

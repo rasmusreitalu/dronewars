@@ -76,3 +76,29 @@ export function soundsForEvent(message: string, rng: () => number = Math.random)
 
   return null
 }
+
+// --- Testnuppude nimekirjad (audio settings screen) ---------------------------
+export const DIALOGUE_FILES = [
+  { src: A('dlg-en-confirmed.mp3'), label: 'Confirmed' },
+  { src: A('dlg-en-orders-received.mp3'), label: 'Orders received' },
+  { src: A('dlg-en-yes-commander.mp3'), label: 'Yes, commander' },
+  { src: A('dlg-en-understood.mp3'), label: 'Understood' },
+  { src: A('dlg-en-attack-launched.mp3'), label: 'Attack launched' },
+  { src: A('dlg-en-impact-confirmed.mp3'), label: 'Impact confirmed' },
+  { src: A('dlg-en-direct-hit.mp3'), label: 'Direct hit' },
+  { src: A('dlg-en-target-hit.mp3'), label: 'Target hit' },
+  { src: A('dlg-en-upgrade-complete.mp3'), label: 'Upgrade complete' },
+  { src: A('dlg-en-rnd-complete.mp3'), label: 'R&D complete' },
+  { src: A('dlg-en-city-under-attack.mp3'), label: 'City under attack!' },
+  { src: A('dlg-en-city-lost.mp3'), label: 'City lost' },
+  { src: A('dlg-en-fob-operational.mp3'), label: 'FOB operational' },
+  { src: A('dlg-en-enemy-fob-detected.mp3'), label: 'Enemy FOB detected!' },
+  { src: A('dlg-en-victory.mp3'), label: 'Victory' },
+  { src: A('dlg-en-defeat.mp3'), label: 'Defeat' },
+]
+
+export const SFX_FILES = [
+  { src: A('sfx-launch.mp3'), label: 'Launch' },
+  { src: A('sfx-explosion.mp3'), label: 'Explosion' },
+  { src: A('sfx-alarm.mp3'), label: 'Alarm' },
+]
