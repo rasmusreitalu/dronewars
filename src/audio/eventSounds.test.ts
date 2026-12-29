@@ -4,16 +4,57 @@ import { soundsForEvent } from './eventSounds'
 // Sündmus → heli kaardistuse testid (reaalsed engine'i teateformaadid).
 
 describe('soundsForEvent', () => {
-  it('player launch → whoosh + mission-launched line', () => {
-    const s = soundsForEvent('LAUNCH: 3x Hammer → Airfield 17 (688 km, ETA 4590 ticks)')
-    expect(s?.sfx).toBe('/audio/sfx-launch.mp3')
-    expect(s?.dialogue).toBe('/audio/dlg-en-mission-launched.mp3')
+  const LAUNCH_VARIANTS = [
+    '/audio/dlg-en-confirmed.mp3',
+    '/audio/dlg-en-orders-received.mp3',
+    '/audio/dlg-en-yes-commander.mp3',
+    '/audio/dlg-en-understood.mp3',
+    '/audio/dlg-en-attack-launched.mp3',
+  ]
+  const HIT_VARIANTS = [
+    '/audio/dlg-en-impact-confirmed.mp3',
+    '/audio/dlg-en-direct-hit.mp3',
+    '/audio/dlg-en-target-hit.mp3',
+  ]
+
+  it('player launch → whoosh + random launch variant', () => {
+    const msg = 'LAUNCH: 3x Hammer → Airfield 17 (688 km, ETA 4590 ticks)'
+    // deterministlik rng: 0 → esimene variant, 0.99 → viimane
+    const first = soundsForEvent(msg, () => 0)
+    expect(first?.sfx).toBe('/audio/sfx-launch.mp3')
+    expect(first?.dialogue).toBe(LAUNCH_VARIANTS[0])
+    const last = soundsForEvent(msg, () => 0.999)
+    expect(last?.dialogue).toBe(LAUNCH_VARIANTS[LAUNCH_VARIANTS.length - 1])
+    // kõik rng väärtused annavad ühe variantidest
+    for (let i = 0; i < 50; i++) {
+      const s = soundsForEvent(msg, () => i / 50)
+      expect(LAUNCH_VARIANTS).toContain(s?.dialogue)
+      expect(s?.sfx).toBe('/audio/sfx-launch.mp3')
+    }
   })
 
-  it('target destroyed → explosion + line', () => {
-    const s = soundsForEvent('TARGET DESTROYED: Radar K-7 (mission m-12)')
-    expect(s?.sfx).toBe('/audio/sfx-explosion.mp3')
-    expect(s?.dialogue).toBe('/audio/dlg-en-target-destroyed.mp3')
+  it('target destroyed → explosion + random hit variant', () => {
+    const msg = 'TARGET DESTROYED: Radar K-7 (mission m-12)'
+    const first = soundsForEvent(msg, () => 0)
+    expect(first?.sfx).toBe('/audio/sfx-explosion.mp3')
+    expect(first?.dialogue).toBe(HIT_VARIANTS[0])
+    const last = soundsForEvent(msg, () => 0.999)
+    expect(last?.dialogue).toBe(HIT_VARIANTS[HIT_VARIANTS.length - 1])
+    for (let i = 0; i < 50; i++) {
+      expect(HIT_VARIANTS).toContain(soundsForEvent(msg, () => i / 50)?.dialogue)
+    }
+  })
+
+  it('R&D complete → random of upgrade/rnd complete', () => {
+    const RND = ['/audio/dlg-en-upgrade-complete.mp3', '/audio/dlg-en-rnd-complete.mp3']
+    for (const msg of ['R&D complete: payload level 2', 'R&D complete: extra FOB slot unlocked (max 4 FOBs)']) {
+      const first = soundsForEvent(msg, () => 0)
+      expect(first?.dialogue).toBe(RND[0])
+      expect(soundsForEvent(msg, () => 0.999)?.dialogue).toBe(RND[1])
+      for (let i = 0; i < 20; i++) {
+        expect(RND).toContain(soundsForEvent(msg, () => i / 20)?.dialogue)
+      }
+    }
   })
 
   it('enemy attack wave → alarm + city-under-attack', () => {
@@ -73,7 +114,6 @@ describe('soundsForEvent', () => {
   it('unrelated events → no sound', () => {
     for (const msg of [
       'SATELLITE PASS: intel refreshed',
-      'R&D complete: payload level 2',
       'Mission m-4: drone lost to AA (2/3 left)',
       'Port Veln: AD battery online (level 2)',
       'ABORTED: mission m-7 recalled',

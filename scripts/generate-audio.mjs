@@ -43,10 +43,23 @@ async function api(path, options = {}) {
 
 // --- Dialoogi read (AINULT EN – kasutaja otsus: ElevenLabs'i eesti keel ei
 // kõla hästi, inglise hääled mängivad mõlemas UI keeleversioonis) -------------
+// Launch/tabamus/R&D on random variandid (kasutaja soov: sama rida ei korduks).
 const DIALOGUE = {
   en: {
-    'mission-launched': 'Mission launched.',
-    'target-destroyed': 'Target destroyed.',
+    // Launch variandid (5)
+    confirmed: 'Confirmed.',
+    'orders-received': 'Orders received.',
+    'yes-commander': 'Yes, commander.',
+    understood: 'Understood.',
+    'attack-launched': 'Attack launched.',
+    // Tabamuse variandid (3)
+    'impact-confirmed': 'Impact confirmed.',
+    'direct-hit': 'Direct hit.',
+    'target-hit': 'Target hit.',
+    // R&D valmis variandid (2)
+    'upgrade-complete': 'Upgrade complete.',
+    'rnd-complete': 'R and D complete.',
+    // Ühe reaga sündmused
     'city-under-attack': 'City under attack!',
     'city-lost': 'City lost.',
     'fob-operational': 'Forward operating base operational.',
@@ -57,8 +70,8 @@ const DIALOGUE = {
 }
 
 // --- Heliefektid (sound generation) -------------------------------------------
+// NB: UI kliki heli on eemaldatud (kasutaja soov – muutus närvidele käivaks)
 const SFX = {
-  'sfx-click': 'short subtle sci-fi military interface UI click, clean digital tick',
   'sfx-launch': 'drone missile launch whoosh, rising airy propulsion sound, cinematic',
   'sfx-explosion': 'distant military explosion with low boom and debris, cinematic game sound',
   'sfx-alarm': 'urgent military alarm klaxon siren, two alternating tones, warning',
@@ -74,14 +87,22 @@ const VOICES = {
   control: 'Ia0dKt4JfpTiBSXxpXuj', // Dronewars Tactical Control
 }
 const LINE_ROLE = {
-  'mission-launched': 'officer',
-  'target-destroyed': 'officer',
-  'fob-operational': 'officer',
-  victory: 'officer',
-  defeat: 'officer',
+  confirmed: 'officer',
+  'orders-received': 'officer',
+  'yes-commander': 'officer',
+  understood: 'officer',
+  'attack-launched': 'officer',
+  'impact-confirmed': 'officer',
+  'direct-hit': 'officer',
+  'target-hit': 'officer',
+  'upgrade-complete': 'officer',
+  'rnd-complete': 'officer',
   'city-under-attack': 'control',
   'city-lost': 'control',
+  'fob-operational': 'officer',
   'enemy-fob-detected': 'control',
+  victory: 'officer',
+  defeat: 'officer',
 }
 
 async function listVoices() {
@@ -122,8 +143,8 @@ const [cmd] = process.argv.slice(2)
 if (cmd === 'voices') {
   await listVoices()
 } else if (cmd === 'sample') {
-  console.log('Generating samples: 1 line per voice (EN) + all 4 sfx…')
-  await tts(DIALOGUE.en['mission-launched'], VOICES.officer, 'sample-en-officer.mp3')
+  console.log('Generating samples: launch variant + warning (EN) + all sfx…')
+  await tts(DIALOGUE.en.confirmed, VOICES.officer, 'sample-en-officer.mp3')
   await tts(DIALOGUE.en['city-under-attack'], VOICES.control, 'sample-en-control.mp3')
   for (const [name, prompt] of Object.entries(SFX)) {
     await sfx(prompt, `${name}.mp3`)

@@ -345,16 +345,6 @@ export default function App() {
     }
   }, [state.events])
 
-  // UI kliki heli (kõik nupud) – gated sfxOn sees playSfx sees
-  useEffect(() => {
-    const onClick = (ev: MouseEvent) => {
-      const el = (ev.target as HTMLElement | null)?.closest?.('button')
-      if (el) audio.playSfx('/audio/sfx-click.mp3')
-    }
-    document.addEventListener('click', onClick)
-    return () => document.removeEventListener('click', onClick)
-  }, [])
-
   // Sisendid, mis ei lähe action'ite kaudu – lähtestavad auto-pausi taimeri
   useEffect(() => {
     const notify = () => store.notifyInteraction()
@@ -393,6 +383,36 @@ export default function App() {
           DroneWars
           <span className="logo-version">v0.3</span>
         </h1>
+        {/* Hoiatused header'i keskel – logo ja nuppude vahel (playtesti soov:
+            varem olid eraldi bännerina header'i all) */}
+        {(state.retaliation || enemyInbound > 0) && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              color: 'var(--red)',
+              fontWeight: 700,
+              fontSize: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            {state.retaliation && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldAlert size={14} /> {t('sidebar.retaliation')}
+              </span>
+            )}
+            {enemyInbound > 0 && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <AlertTriangle size={14} />{' '}
+                {t('sidebar.enemyInbound', {
+                  n: enemyInbound,
+                  s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
+                })}
+              </span>
+            )}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {!state.started && (
             <button
@@ -473,33 +493,6 @@ export default function App() {
           </div>
         </div>
       </header>
-
-      {(state.retaliation || enemyInbound > 0) && (
-        <div
-          className="banner"
-          style={{
-            background: 'rgba(224, 82, 82, 0.12)',
-            borderColor: 'var(--red)',
-            color: 'var(--red)',
-            gap: 18,
-          }}
-        >
-          {state.retaliation && (
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-              <ShieldAlert size={15} /> {t('sidebar.retaliation')}
-            </span>
-          )}
-          {enemyInbound > 0 && (
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-              <AlertTriangle size={15} />{' '}
-              {t('sidebar.enemyInbound', {
-                n: enemyInbound,
-                s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
-              })}
-            </span>
-          )}
-        </div>
-      )}
 
       {/* Map-first: vasakul vertikaalne sakiriba, keskel kaart, paremal abipaneel */}
       <main className="map-first-grid">

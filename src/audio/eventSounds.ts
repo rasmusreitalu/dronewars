@@ -13,18 +13,40 @@ export interface EventSound {
 
 const A = (f: string) => `/audio/${f}`
 
-/** Kaardista engine'i sündmuseteade heli(de)ks. null = heli pole. */
-export function soundsForEvent(message: string): EventSound | null {
+// Random variandid (kasutaja soov: sama rida ei korduks iga kord):
+//  - launch → 5 varianti, tabamus → 3, R&D valmis → 2
+const LAUNCH_LINES = [
+  'dlg-en-confirmed.mp3',
+  'dlg-en-orders-received.mp3',
+  'dlg-en-yes-commander.mp3',
+  'dlg-en-understood.mp3',
+  'dlg-en-attack-launched.mp3',
+]
+const HIT_LINES = ['dlg-en-impact-confirmed.mp3', 'dlg-en-direct-hit.mp3', 'dlg-en-target-hit.mp3']
+const RND_LINES = ['dlg-en-upgrade-complete.mp3', 'dlg-en-rnd-complete.mp3']
+
+function pick(lines: string[], rng: () => number): string {
+  return A(lines[Math.floor(rng() * lines.length) % lines.length])
+}
+
+/**
+ * Kaardista engine'i sündmuseteade heli(de)ks. null = heli pole.
+ * rng parameeter võimaldab deterministlikke teste; vaikimisi Math.random.
+ */
+export function soundsForEvent(message: string, rng: () => number = Math.random): EventSound | null {
   // Kampaania lõpp – kõigepealt (VICTORY/FAILED on unikaalsed)
   if (message.startsWith('VICTORY:')) return { dialogue: A('dlg-en-victory.mp3') }
   if (message.startsWith('CAMPAIGN FAILED:')) return { dialogue: A('dlg-en-defeat.mp3') }
 
   // Mängija tegevused
   if (message.startsWith('LAUNCH:')) {
-    return { sfx: A('sfx-launch.mp3'), dialogue: A('dlg-en-mission-launched.mp3') }
+    return { sfx: A('sfx-launch.mp3'), dialogue: pick(LAUNCH_LINES, rng) }
   }
   if (message.startsWith('TARGET DESTROYED:')) {
-    return { sfx: A('sfx-explosion.mp3'), dialogue: A('dlg-en-target-destroyed.mp3') }
+    return { sfx: A('sfx-explosion.mp3'), dialogue: pick(HIT_LINES, rng) }
+  }
+  if (message.startsWith('R&D complete:')) {
+    return { dialogue: pick(RND_LINES, rng) }
   }
   if (message.includes('operational – drones can launch from here')) {
     return { dialogue: A('dlg-en-fob-operational.mp3') }
