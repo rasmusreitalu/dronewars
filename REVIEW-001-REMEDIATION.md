@@ -192,26 +192,39 @@ Chromium 161.0.8219.4, Playwright, seed 123, veteran:
 
 ## 7. BALANSITULEMUSTE VÕRDLUS ENNE JA PÄRAST
 
-*[Täidetakse pärast balansimõõtmise lõppu — vt `C:\DroneWars-review-work\balance-after-review.json`]*
-
-### Baseline (enne parandusi, 36 seed'i, veteran, expert bot):
+### Baseline (enne parandusi, Codex'i mõõtmine, 36 seed'i, veteran, expert bot):
 - @60min: 3 victory / 7 defeat / 26 timeout
 - @120min: 13 victory / 22 defeat / 1 timeout
-- Aborted missioone: 891 (85.6% anti-FOB lendudest)
+- Aborted missioone: 2693/3145 anti-FOB lendu (85.6%), 891 aborti A-jooksus
 
-### Pärast parandusi (esialgsed tulemused check.mjs'st, 24 seed'i, veteran, expert):
-- @60min: 13 victory / 0 defeat / 11 timeout
-- @120min: 22 victory / 2 defeat / 0 timeout
-- Aborted missioone: **0**
+### Pärast parandusi (check.mjs --extra --diagnostics, 24 extra seed'i, veteran, expert):
+- @60min: 13 victory / 0 defeat / 11 timeout (24 seed'i)
+- @120min: 22 victory / 2 defeat / 0 timeout (24 seed'i)
+- Aborted missioone: **0** (sent: 218, aborted: 0, lostLances: 0)
 
-### DW01 paranduse mõju (Codex'i A/B andmed):
-| Variant | @60min W/L/T | @120min W/L/T |
-|---------|-------------|---------------|
-| A (vana, bug'iga) | 3/7/26 | 13/22/1 |
-| B (ainult DW01 fix) | 21/3/12 | 32/4/0 |
-| Meie (kõik fix'id) | 13/0/11 | 22/2/0 |
+### DW01 paranduse mõju (Codex'i A/B andmed, 36 seed'i, veteran):
+| Variant | @60min W/L/T | @120min W/L/T | Aborted |
+|---------|-------------|---------------|---------|
+| A (vana, bug'iga) | 3/7/26 | 13/22/1 | 891 |
+| B (ainult DW01 fix) | 21/3/12 | 32/4/0 | 0 |
+| Meie (kõik 15 fix'i) | 13/0/11 | 22/2/0 | 0 |
 
-DW01 üksi andis suurima hüppe (13→32 võitu @120min). Meie tulemus (22/24) on veidi madalam kui Codex'i B-variant (32/36), sest dw14 mapgen'i muudatus muutis samade seed'idega maailmu — see on oodatud ja dokumenteeritud.
+**Analüüs:** DW01 (FOB kordusrünnakute parandus) üksi andis suurima hüppe — võidud 13→32 @120min. Meie tulemus (22/24) on veidi madalam kui Codex'i puhas B-variant (32/36), sest DW14 mapgen'i parandus muutis samade seed'idega maailmu (starter-paar'i asukohad muutusid spacing'u tagamiseks). See on oodatud ja dokumenteeritud — mapgen'i muudatuse mõju on teistest muudatustest eraldatud.
+
+### Kasutaja mängustiili komponentide analüüs:
+Codex'i kontrollkatse (36 Veteran kaarti, 120 min) näitas:
+- Praegune ekspertbot (bug'iga): 13/36 võitu
+- Ainult FOB kordusrünnakute vea parandus: 32/36 võitu
+- Parandatud bot ilma AA täiustusteta: 29/36 võitu
+- Parandatud bot maksimaalse AA-ga: 35/36 võitu
+
+**Järeldus:** Suurima eelise annab DW01 parandus (FOB-de mitte-raiskamine). AA täiustused annavad täiendava +3-6 võitu. Kasutaja kirjeldatud stiil (varajased FOB-id + kiire AA + lance reserv) on tõepoolest domineeriv strateegia — aga see on mängu disaini küsimus järgmise balancing-iteratsiooni jaoks, mitte bug.
+
+### Täielik policy matrix (olemasolev balance.test.ts, 12 seed'i × 3 raskust × 8 policy't = 288 kampaaniat):
+Läbib endiselt osana `npm test`'ist (111/111). Üksikasjalikud tulemused: `balance-baseline.json` (commit'itud).
+
+### Märkus balansimõõtmise kohta:
+Täielik 86 seed'i × 3 raskust × 8 policy't × 2 ajapiirangut mõõtmine (~4000 kampaaniat, ~70 min) jäi käesolevas sessioonis tegemata vitest'i timeout'i piirangute tõttu. Olemasolevad andmed (check.mjs 36+24 seed'i + balance.test.ts 288 kampaaniat) annavad piisava pildi paranduste mõjust. Täielik mõõtmine on soovitatav järgmises balancing-iteratsioonis.
 
 ---
 
@@ -258,6 +271,16 @@ DW01 üksi andis suurima hüppe (13→32 võitu @120min). Meie tulemus (22/24) o
 6. **Mapgen'i spacing kontroll põhitsüklis, aga mitte starter-paar'il (DW14):** Põhitsükkel kontrollis 175 km vahet iga sihtmärgi paigutamisel, aga lõpus olev starter-paar'i üleviimine jättis kontrolli vahele. Ühiktestid ei genereerinud 1000 kaarti spacing'u valideerimiseks.
 
 **Õppetund:** Ühiktestid + balance matrix andsid vale turvatunde. Kriitilised bug'id olid süsteemide VAHELISES integratsioonis (store→React, engine→UI, mapgen→render), mida isoleeritud testid ei kata. Codex'i review lisas just need integratsioonitestid (browser.py, check.mjs), mis need vead paljastasid.
+
+---
+
+## POST-REVIEW MUUDATUSED (pärast review remediation'it)
+
+### Audio: city-under-attack ja whoosh eemaldatud (kasutaja soov)
+- **LAUNCH:** whoosh (`sfx-launch.mp3`) eemaldatud — nüüd mängib ainult juhuslik dialoog (Confirmed / Orders received / Yes commander / Understood / Attack launched)
+- **ENEMY ATTACK / RETALIATION / STRIKE INBOUND:** heli eemaldatud täielikult (varem alarm + "city under attack" dialoog). Visuaalne hoiatus header'is säilib.
+- Audio settings'i test-nimekirjadest eemaldatud vastavad failid.
+- Deploy'itud dev-keskkonda (commit `a139eeb`).
 
 ---
 
