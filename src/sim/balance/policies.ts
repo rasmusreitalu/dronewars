@@ -53,13 +53,14 @@ function bestAsset(s: GameState, dist: number, lanceReserve = 0) {
     .sort((a, b) => b.payload - a.payload)[0]
 }
 
-/** Proovi FOB-i paigutada rinde ette; mida lõdvem ahel, seda sügavamale proovib. */
-function tryPlaceFOB(s: GameState): boolean {
+/** Proovi FOB-i paigutada rinde ette; deep=true proovib kõigepealt sügavaimat kohta. */
+function tryPlaceFOB(s: GameState, deep = false): boolean {
   const leash = TUNING.fobMaxDistFromFront
   const ys = [500, 800, 1000, 1200, 1500]
+  const dxs = deep ? [leash - 10, 550, 400, 250, 150] : [250, 400, 550, 680, 300, 150]
   for (const y of ys) {
     const fx = frontX(s.map.front, y, s.frontShift)
-    for (const dx of [250, 400, 550, 680, 300, 150]) {
+    for (const dx of dxs) {
       const x = fx + Math.min(dx, leash - 10)
       if (placeFOB(s, x, y).ok) return true
     }
@@ -330,5 +331,226 @@ const rush: Policy = {
   },
 }
 
-export const POLICIES: Policy[] = [novice, average, expert, turtle, rush]
+// --- 6. TECH-LANCE: R&D-raketi strateegia (kasutaja idee #1) -------------------
+// Alguses investeerib peaaegu KÕIK R&D-sse: payload max, siis speed max.
+// Tradeoff: selle ~14 min jooksul on ründevõime nõrk JA vaenlane eskaleerub
+// iga 6 min (speed ×1.15, payload ×1.2). Pärast R&D-d võtab iga objekti maha
+// 1-3 lance'iga (payload 121: SAM/radar/bridge = 1 rakett, depot/command = 2,
+// airfield = 3). FOB-e pole vaja – lance ulatub linnadest üle kogu kaardi.
+// Lance-reserv 2 hoitakse vaenlase FOB-snipe jaoks.
+const techLance: Policy = {
+  id: 'tech-lance',
+  label: 'Tech-lance (payload+speed R&D first, then 1-3 rockets per target)',
+  interval: 50,
+  step(s) {
+    // 1. Vaenlase FOB snipe: need-based pakett (payload 0 juures on vaja 3,
+    //    max payload juures 2) – reservi EI hoita, snipe on reservi mõte
+    const efobs = enemyFobs(s)
+    if (efobs.length > 0) {
+      const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
+      const lance = s.droneTypes.find((dt) => dt.id === 'lance')
+      if (lance && routeDistance(s, tgt) <= lance.range) {
+        const stock = s.assets['lance'] ?? 0
+        const need = Math.max(2, Math.ceil(tgt.hp / lance.payload))
+        const count = Math.min(stock, need)
+        if (count >= 1 && launchMission(s, tgt.id, 'lance', count).ok) return
+      }
+    }
+    // 2. R&D: payload max → speed max
+    if (!s.research.active) {
+      for (const b of ['payload', 'speed'] as ResearchBranch[]) {
+        if (s.research.levels[b] < MAX_RESEARCH_LEVEL[b]) {
+          startResearch(s, b)
+          break
+        }
+      }
+    }
+    // 3. Kaitse: R&D akna ajal ehita AD KÕIKIDEle linnadele (tase 1) ja
+    //    idapoolseimatele tase 2 – investeerimisfaas peab linnad elus hoidma.
+    //    Pärast R&D-d upgrade'i idapoolseimad tasemele 3.
+    const cities = s.cities.filter((c) => !c.destroyed).sort((a, b) => b.pos.x - a.pos.x)
+    const window = s.research.levels.payload < 2
+    for (let i = 0; i < cities.length; i++) {
+      const c = cities[i]
+      const want = window ? (i < 3 ? 2 : 1) : i < 3 ? 3 : 2
+      if (c.adLevel < want && c.adBuilding === 0) buildAD(s, c.id)
+    }
+    const hurt = cities.filter((c) => c.hp < c.maxHp * (window ? 0.7 : 0.5) && !c.repairBoost)[0]
+    if (hurt && s.cities.filter((c) => c.repairBoost).length < MAX_REPAIR_BOOSTS) {
+      toggleRepairBoost(s, hurt.id)
+    }
+    // 4. Rünnak
+    const busy = busyTargets(s)
+    const lance = s.droneTypes.find((dt) => dt.id === 'lance')!
+    if (s.research.levels.payload >= 2) {
+      // R&D faas läbi: 1-2 raketi doktriin – ründa AINULT sihtmärki, mille
+      // saab praeguse varuga maha võtta (need <= stock), nõrgemad enne.
+      // (Varem ründas kõrgeima HP-ga objekte 1 raketi kaupa – ei tapnud
+      // kunagi midagi, regen taastas kahju.)
+      const stock0 = s.assets['lance'] ?? 0
+      const cands = s.targets
+        .filter((t) => !t.destroyed && !busy.has(t.id))
+        .map((t) => ({ t, d: routeDistance(s, t), need: Math.max(1, Math.ceil(t.hp / lance.payload)) }))
+        .filter((x) => x.d <= lance.range && x.need <= stock0)
+        .sort((a, b) => a.t.hp - b.t.hp)
+      for (const { t, need } of cands) {
+        const stock = s.assets['lance'] ?? 0
+        const count = Math.min(stock, need)
+        if (count >= 1 && launchMission(s, t.id, 'lance', count).ok) break
+      }
+    } else {
+      // Ellujäämisrežiim R&D akna ajal: näpi lähimaid objekte shrike'idega,
+      // aga alles siis, kui väike pakett (>=4) on kogunenud
+      const shrike = s.droneTypes.find((dt) => dt.id === 'shrike')!
+      const cands = s.targets
+        .filter((t) => !t.destroyed && !busy.has(t.id))
+        .map((t) => ({ t, d: routeDistance(s, t) }))
+        .sort((a, b) => a.d - b.d)
+      for (const { t, d } of cands) {
+        if (d > shrike.range) continue
+        const stock = s.assets['shrike'] ?? 0
+        const need = Math.max(1, Math.ceil(t.hp / shrike.payload))
+        if (stock < Math.max(need, 4)) continue // kogu enne väike pakett
+        const count = Math.min(stock, need)
+        if (count >= 1 && launchMission(s, t.id, 'shrike', count).ok) break
+      }
+    }
+  },
+}
+
+// --- 7. SHRIKE-RUSH: kiire lühimaa + FOB hüppamine (kasutaja idee #2) ----------
+// R&D: production max (kiiremad shrike'd), siis fob (4. FOB koht). Ehitab FOB-id
+// kohe KÕIGE sügavamale lubatud kohale ja hüppab neid edasi iga kord, kui rinne
+// on FOB-st >150 km mööda liikunud. Ründab massiivsete shrike-pakettidega
+// (2x vajalik, min 6) lähimaid objekte. AD-sse ei investeeri (all-in rünnak).
+const shrikeRush: Policy = {
+  id: 'shrike-rush',
+  label: 'Shrike-rush (production R&D, massed shrikes, FOB leapfrog)',
+  interval: 40,
+  step(s) {
+    // 1. R&D: production max → fob slot
+    if (!s.research.active) {
+      for (const b of ['production', 'fob'] as ResearchBranch[]) {
+        if (s.research.levels[b] < MAX_RESEARCH_LEVEL[b]) {
+          startResearch(s, b)
+          break
+        }
+      }
+    }
+    // 2. FOB hüppamine: ehita max kogus sügavaimale kohale; relokeeri ette,
+    //    kui rinne on FOB-st >150 km mööda liikunud
+    const fobs = activePlayerFobs(s)
+    if (fobs.length < maxFobs(s)) {
+      tryPlaceFOB(s, true)
+    } else {
+      for (const f of fobs) {
+        const fx = frontX(s.map.front, f.pos.y, s.frontShift)
+        if (f.pos.x < fx - 150) {
+          relocateFOB(s, f.id, fx + Math.min(300, TUNING.fobMaxDistFromFront - 10), f.pos.y)
+          break
+        }
+      }
+    }
+    // 3. Vaenlase FOB snipe massiivse shrike-paketiga (kui ulatuses) –
+    //    alles siis, kui päris pakett on kogunenud (mitte 1-2 drooni kaupa)
+    const efobs = enemyFobs(s)
+    if (efobs.length > 0) {
+      const shrike = s.droneTypes.find((dt) => dt.id === 'shrike')!
+      const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
+      const d = routeDistance(s, tgt)
+      if (d <= shrike.range) {
+        const stock = s.assets['shrike'] ?? 0
+        const need = Math.ceil(tgt.hp / shrike.payload)
+        const pkg = Math.max(need * 2, 6)
+        if (stock >= pkg && launchMission(s, tgt.id, 'shrike', Math.min(stock, pkg)).ok) return
+      }
+    }
+    // 4. Massiivsed shrike-löögid lähimate objektide pihta – kogumisfaas:
+    //    ründab alles siis, kui stock >= paketi suurus
+    const busy = busyTargets(s)
+    const shrike = s.droneTypes.find((dt) => dt.id === 'shrike')!
+    const cands = s.targets
+      .filter((t) => !t.destroyed && !busy.has(t.id))
+      .map((t) => ({ t, d: routeDistance(s, t) }))
+      .sort((a, b) => a.d - b.d)
+    for (const { t, d } of cands) {
+      if (d > shrike.range) continue
+      const stock = s.assets['shrike'] ?? 0
+      const need = Math.ceil(t.hp / shrike.payload)
+      const pkg = Math.max(need * 2, 6)
+      if (stock >= pkg && launchMission(s, t.id, 'shrike', Math.min(stock, pkg)).ok) return
+    }
+  },
+}
+
+// --- 8. SPEED-RAIDER: kiiruse R&D + väikesed kiired paketid ("midagi veel") -----
+// Speed max esmalt (lance 0.625→0.95 km/tick – pool aega AA tsoonides = pool
+// attrition'i), siis payload. Väikesed 2-3 lance paketid kõrge väärtusega
+// objektide pihta (hit-and-run), mõõdukas AD + remont, 1 FOB ulatuse jaoks.
+// Erinev tradeoff tech-lance'ist: kiirus vähendab kaotusi TEEL, payload
+// vähendab vajalikku paketti SIHTMÄRGI all.
+const speedRaider: Policy = {
+  id: 'speed-raider',
+  label: 'Speed-raider (speed R&D first, small fast lance packages)',
+  interval: 50,
+  step(s) {
+    // 1. Vaenlase FOB snipe: need-based pakett (mitte fikseeritud 2 –
+    //    payload 0 juures 2 lance'i ei tapa 150 HP FOB-i)
+    const efobs = enemyFobs(s)
+    if (efobs.length > 0) {
+      const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
+      const lance = s.droneTypes.find((dt) => dt.id === 'lance')
+      if (lance && routeDistance(s, tgt) <= lance.range) {
+        const stock = s.assets['lance'] ?? 0
+        const need = Math.max(2, Math.ceil(tgt.hp / lance.payload))
+        const count = Math.min(stock, need)
+        if (count >= 1 && launchMission(s, tgt.id, 'lance', count).ok) return
+      }
+    }
+    // 2. R&D: speed max → payload max
+    if (!s.research.active) {
+      for (const b of ['speed', 'payload'] as ResearchBranch[]) {
+        if (s.research.levels[b] < MAX_RESEARCH_LEVEL[b]) {
+          startResearch(s, b)
+          break
+        }
+      }
+    }
+    // 3. Kaitse: AD kõikidele linnadele (tase 1) + idapoolseimatele 2, remont <60%
+    const cities = s.cities.filter((c) => !c.destroyed).sort((a, b) => b.pos.x - a.pos.x)
+    for (let i = 0; i < cities.length; i++) {
+      const c = cities[i]
+      const want = i < 3 ? 2 : 1
+      if (c.adLevel < want && c.adBuilding === 0) buildAD(s, c.id)
+    }
+    const hurt = cities.filter((c) => c.hp < c.maxHp * 0.6 && !c.repairBoost)[0]
+    if (hurt && s.cities.filter((c) => c.repairBoost).length < MAX_REPAIR_BOOSTS) {
+      toggleRepairBoost(s, hurt.id)
+    }
+    // 4. Üks FOB ulatuse pikendamiseks (mitte hüppamine)
+    if (activePlayerFobs(s).length < 1) tryPlaceFOB(s)
+    // 5. Hit-and-run: ründa sihtmärki, mille SAAB praeguse varuga maha võtta
+    //    (need <= stock), kõrge prioriteediga enne – 3 lance'i payload 0 juures
+    //    (210 kahju) ei tapa 300 HP airfield'i, seega valik peab olema realistlik
+    const busy = busyTargets(s)
+    const lance = s.droneTypes.find((dt) => dt.id === 'lance')!
+    const stock0 = s.assets['lance'] ?? 0
+    const cands = s.targets
+      .filter((t) => !t.destroyed && !busy.has(t.id))
+      .map((t) => ({
+        t,
+        d: routeDistance(s, t),
+        need: Math.max(1, Math.ceil(t.hp / lance.payload)),
+      }))
+      .filter((x) => x.d <= lance.range && x.need <= stock0 && stock0 >= 2)
+      .sort((a, b) => (EXPERT_PRIO[b.t.kind] ?? 0) - (EXPERT_PRIO[a.t.kind] ?? 0) || a.t.hp - b.t.hp)
+    for (const { t, need } of cands) {
+      const stock = s.assets['lance'] ?? 0
+      const count = Math.min(stock, Math.max(need, 2), 3)
+      if (launchMission(s, t.id, 'lance', count).ok) break
+    }
+  },
+}
+
+export const POLICIES: Policy[] = [novice, average, expert, turtle, rush, techLance, shrikeRush, speedRaider]
 export const policyById = (id: string): Policy => POLICIES.find((p) => p.id === id)!
