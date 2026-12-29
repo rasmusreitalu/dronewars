@@ -15,11 +15,14 @@ interface Props {
 export function MissionPanel({ state, store, target }: Props) {
   const { t, lang } = useI18n()
   const kindLabel = target ? KIND_LABEL[lang][target.kind] : ''
-  const [droneTypeId, setDroneTypeId] = useState(state.droneTypes[0].id)
+  // Assetite järjekord TAGURPIDI (playtesti soov): tugevaim/pikkaima ulatusega
+  // enne – lance → hammer → shrike. Esimesena pakutakse seega lance'i.
+  const orderedTypes = [...state.droneTypes].reverse()
+  const [droneTypeId, setDroneTypeId] = useState(orderedTypes[0].id)
   const [count, setCount] = useState(1)
   const [error, setError] = useState<string | null>(null)
 
-  const plans = state.droneTypes.map((dt) => ({
+  const plans = orderedTypes.map((dt) => ({
     dt,
     plan: target ? planMission(state, target, dt) : null,
   }))

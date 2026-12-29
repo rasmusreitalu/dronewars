@@ -538,8 +538,9 @@ export default function App() {
                 </span>
               </span>
             </div>
-            {/* Valitud objekti/linna/FOB detailid */}
-            <div style={{ flexShrink: 0, maxHeight: '38%', overflowY: 'auto' }}>
+            {/* Valitud objekti/linna/FOB detailid – TÄISKÕRGUSEL, ilma sisemise scrollita
+                (playtest: launch nupp peab olema näha ilma kerimata) */}
+            <div style={{ flexShrink: 0 }}>
               {selectedFob ? (
                 <div className="panel" style={{ padding: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -647,14 +648,14 @@ export default function App() {
               )}
             </div>
 
-            {/* Aktiivsed missioonid */}
-            <div style={{ maxHeight: 170, overflowY: 'auto', flexShrink: 0 }}>
+            {/* Aktiivsed missioonid – annab ruumi, kui missiooni planeerimine on pikk */}
+            <div style={{ maxHeight: 170, overflowY: 'auto', flexShrink: 1, minHeight: 60 }}>
               <h3 style={{ margin: '0 0 6px' }}>{t('sidebar.activeMissions')}</h3>
               <OperationsPanel state={state} store={store} onShow3D={(id) => setAttackMissionId(id)} />
             </div>
 
-            {/* Event log – paremal, võtab ülejäänud kõrguse */}
-            <div style={{ flex: 1, minHeight: 120 }}>
+            {/* Event log – paremal, võtab ülejäänud kõrguse (võib kahaneda) */}
+            <div style={{ flex: 1, minHeight: 100 }}>
               <EventLog state={state} />
             </div>
           </aside>

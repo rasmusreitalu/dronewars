@@ -125,7 +125,7 @@ h4 {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: hidden;
+  overflow-y: auto; /* viimane abinõu väga väikestel ekraanidel */
   min-height: 0;
 }
 .map-first-grid .center-col {
