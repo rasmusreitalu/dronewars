@@ -2,7 +2,7 @@ import { describe, it } from 'vitest'
 import { writeFileSync } from 'fs'
 import { runCampaign, aggregate } from './balance/runner'
 import { POLICIES } from './balance/policies'
-import type { Difficulty } from '../index'
+import type { Difficulty } from './index'
 
 // REVIEW-001 Phase G: New balance measurement after all fixes.
 // 8 policies × 3 difficulties × 86 seeds (12 base + 24 extra + 50 new), at 60 AND 120 min.

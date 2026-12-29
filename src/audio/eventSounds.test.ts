@@ -17,21 +17,20 @@ describe('soundsForEvent', () => {
     '/audio/dlg-en-target-hit.mp3',
   ]
 
-  it("player launch → whoosh + random launch variant, DIALOOG ENNE whooshi", () => {
+  it("player launch → random launch variant only (whoosh eemaldatud kasutaja soovil)", () => {
     const msg = 'LAUNCH: 3x Hammer → Airfield 17 (688 km, ETA 4590 ticks)'
     // deterministlik rng: 0 → esimene variant, 0.99 → viimane
     const first = soundsForEvent(msg, () => 0)
-    expect(first?.sfx).toBe('/audio/sfx-launch.mp3')
+    expect(first?.sfx).toBeUndefined() // whoosh eemaldatud
     expect(first?.dialogue).toBe(LAUNCH_VARIANTS[0])
-    expect(first?.order).toBe('dialogue-first') // kasutaja reegel: dialoog→whoosh
+    expect(first?.order).toBeUndefined()
     const last = soundsForEvent(msg, () => 0.999)
     expect(last?.dialogue).toBe(LAUNCH_VARIANTS[LAUNCH_VARIANTS.length - 1])
     // kõik rng väärtused annavad ühe variantidest
     for (let i = 0; i < 50; i++) {
       const s = soundsForEvent(msg, () => i / 50)
       expect(LAUNCH_VARIANTS).toContain(s?.dialogue)
-      expect(s?.sfx).toBe('/audio/sfx-launch.mp3')
-      expect(s?.order).toBe('dialogue-first')
+      expect(s?.sfx).toBeUndefined()
     }
   })
 
@@ -60,17 +59,14 @@ describe('soundsForEvent', () => {
     }
   })
 
-  it('enemy attack wave → alarm + city-under-attack, SFX ENNE', () => {
+  it('enemy attack wave → no sound (city-under-attack eemaldatud kasutaja soovil)', () => {
     for (const msg of [
       'ENEMY ATTACK WAVE: 3 missions inbound to Port Veln',
       'ENEMY RETALIATION WAVE: 2 missions inbound to Ostrav',
       'ENEMY ATTACK: 1x Geran inbound to Kamenka',
       'ENEMY STRIKE INBOUND: m-9 reached Port Veln',
     ]) {
-      const s = soundsForEvent(msg)
-      expect(s?.sfx).toBe('/audio/sfx-alarm.mp3')
-      expect(s?.dialogue).toBe('/audio/dlg-en-city-under-attack.mp3')
-      expect(s?.order).toBe('sfx-first')
+      expect(soundsForEvent(msg)).toBeNull()
     }
   })
 

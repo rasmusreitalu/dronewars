@@ -42,8 +42,8 @@ export function soundsForEvent(message: string, rng: () => number = Math.random)
 
   // Mängija tegevused
   if (message.startsWith('LAUNCH:')) {
-    // Kasutaja reegel: kõigepealt dialoog, siis whoosh
-    return { sfx: A('sfx-launch.mp3'), dialogue: pick(LAUNCH_LINES, rng), order: 'dialogue-first' }
+    // Kasutaja soov: whoosh eemaldatud – ainult dialoog
+    return { dialogue: pick(LAUNCH_LINES, rng) }
   }
   if (message.startsWith('TARGET DESTROYED:')) {
     // Plahvatus enne, kinnitus pärast („Direct hit" pärast boom'i)
@@ -60,13 +60,9 @@ export function soundsForEvent(message: string, rng: () => number = Math.random)
   if (message.startsWith('ENEMY FOB detected:')) {
     return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-enemy-fob-detected.mp3'), order: 'sfx-first' }
   }
-  if (
-    message.startsWith('ENEMY ATTACK') ||
-    message.startsWith('ENEMY RETALIATION') ||
-    message.startsWith('ENEMY STRIKE INBOUND')
-  ) {
-    return { sfx: A('sfx-alarm.mp3'), dialogue: A('dlg-en-city-under-attack.mp3'), order: 'sfx-first' }
-  }
+  // Kasutaja soov: "city under attack" heli eemaldatud – vaenlase rünnaku
+  // hoiatused (ENEMY ATTACK / RETALIATION / STRIKE INBOUND) on nüüd helitud.
+  // Visuaalne hoiatus header'is jääb alles.
   if (message.startsWith('ENEMY STRIKE on')) {
     return { sfx: A('sfx-explosion.mp3') }
   }
@@ -93,7 +89,6 @@ export const DIALOGUE_FILES = [
   { src: A('dlg-en-target-hit.mp3'), label: 'Target hit' },
   { src: A('dlg-en-upgrade-complete.mp3'), label: 'Upgrade complete' },
   { src: A('dlg-en-rnd-complete.mp3'), label: 'R&D complete' },
-  { src: A('dlg-en-city-under-attack.mp3'), label: 'City under attack!' },
   { src: A('dlg-en-city-lost.mp3'), label: 'City lost' },
   { src: A('dlg-en-fob-operational.mp3'), label: 'FOB operational' },
   { src: A('dlg-en-enemy-fob-detected.mp3'), label: 'Enemy FOB detected!' },
@@ -102,7 +97,6 @@ export const DIALOGUE_FILES = [
 ]
 
 export const SFX_FILES = [
-  { src: A('sfx-launch.mp3'), label: 'Launch' },
   { src: A('sfx-explosion.mp3'), label: 'Explosion' },
   { src: A('sfx-alarm.mp3'), label: 'Alarm' },
 ]
