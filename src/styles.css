@@ -97,28 +97,20 @@ h4 {
 }
 
 /* --- Map-first layout -------------------------------------------------------- */
-/* Kaart on püsiv töölaud: vasak paneel (objektid), keskel kaart + logi,
-   parem paneel (detailid). Paneelid on kokkukäivad. */
+/* Kaart võtab kogu vasaku/keskmise pinna; paremal üks abipaneel (detailid,
+   FOB, missioonid, event log). Kõik muud paneelid avanevad overlay'na. */
 .map-first-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr); /* rida venib ALATI kogu konteineri kõrgusele */
   gap: 10px;
   padding: 10px;
   overflow: hidden;
   min-height: 0;
 }
-.map-first-grid .left-panel {
-  width: 270px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
-  min-height: 0;
-}
 .map-first-grid .right-panel {
-  width: 320px;
+  width: 360px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -134,35 +126,21 @@ h4 {
   min-height: 0;
   height: 100%;
 }
-.log-strip {
-  height: 140px;
-  flex-shrink: 0;
-  min-height: 0;
-}
-.log-strip > div {
-  height: 100%;
-}
 @media (max-width: 1400px) {
-  .map-first-grid .left-panel {
-    width: 240px;
-  }
   .map-first-grid .right-panel {
-    width: 280px;
+    width: 320px;
   }
 }
 @media (max-width: 1100px) {
   .map-first-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     overflow-y: auto;
   }
-  .map-first-grid .left-panel,
   .map-first-grid .right-panel {
     width: auto;
     max-height: none;
     overflow: visible;
-  }
-  .log-strip {
-    height: 220px;
   }
 }
 

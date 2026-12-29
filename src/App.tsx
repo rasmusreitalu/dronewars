@@ -33,7 +33,6 @@ import {
   Plus,
   RotateCcw,
   Rocket,
-  ScrollText,
   Send,
   ShieldAlert,
   Skull,
@@ -59,12 +58,11 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>('veteran')
   const [seedInput, setSeedInput] = useState('')
 
-  // Map-first: kaart on ALATI mounted (vaateasend/zoom säilivad paneelide
-  // vahetamisel); paneelid on kokkukäivad ja Cities/R&D avanevad overlay'na.
-  const [leftOpen, setLeftOpen] = useState(true)
+  // Map-first: kaart on ALATI mounted ja võtab kogu vasaku/keskmise pinna.
+  // Kõik abipaneelid (Targets, Objectives, Cities, R&D) avanevad overlay'na;
+  // paremal on detailid + FOB + missioonid + event log.
   const [rightOpen, setRightOpen] = useState(true)
-  const [logOpen, setLogOpen] = useState(true)
-  const [overlay, setOverlay] = useState<'cities' | 'rnd' | null>(null)
+  const [overlay, setOverlay] = useState<'targets' | 'objectives' | 'cities' | 'rnd' | null>(null)
 
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null)
@@ -115,7 +113,6 @@ export default function App() {
 
   // Reaalajas assetite seis kategooriate kaupa – uueneb, kui toodetakse juurde
   // või missioonidega ära kulutatakse (App renderdub iga snapshot'i pealt uuesti).
-  // Nav-ribas on ikoonid; hover-tooltip (title) ütleb, mis kategooria sees on.
   const shortList = state.droneTypes.filter((dt) => dt.kind !== 'rocket' && dt.range <= 1000)
   const longList = state.droneTypes.filter((dt) => dt.kind !== 'rocket' && dt.range > 1000)
   const rocketList = state.droneTypes.filter((dt) => dt.kind === 'rocket')
@@ -133,8 +130,7 @@ export default function App() {
     setAboutOpen(true)
   }
 
-  // Uus stsenaarium: uus seed → uus kaart, linnad, sihtmärgid. Praegune progress
-  // läheb kaotsi. Aeg on külmutatud, kuni mängija vajutab Start campaign.
+  // Uus stsenaarium: uus seed → uus kaart, linnad, sihtmärgid.
   const newScenario = () => {
     const parsed = Number(seedInput)
     const seed =
@@ -178,8 +174,7 @@ export default function App() {
     }
   }
 
-  // Valiku käitlejad – EI vaheta enam vahekaarti: detailid avanevad paremas
-  // paneelis ja kaart jääb nähtavaks (Dot'i peamine kriitika).
+  // Valiku käitlejad – detailid avanevad paremas paneelis, kaart jääb nähtavaks
   const selectTarget = (id: string | null) => {
     setSelectedTargetId(id)
     if (id) {
@@ -231,7 +226,7 @@ export default function App() {
 
   const onAction = useCallback(
     (action: GameAction) => {
-      store.notifyInteraction() // iga klahv/gamepad tegevus lähtestab auto-pausi taimeri
+      store.notifyInteraction()
       switch (action) {
         case 'nav-up':
           moveFocus('up')
@@ -287,8 +282,7 @@ export default function App() {
 
   useGameInput({ onAction })
 
-  // Sisendid, mis ei lähe action'ite kaudu (kaardil klikid, wheel-zoom, vormiväljade
-  // tippimine jms) – ka need lähtestavad auto-pausi taimeri
+  // Sisendid, mis ei lähe action'ite kaudu – lähtestavad auto-pausi taimeri
   useEffect(() => {
     const notify = () => store.notifyInteraction()
     window.addEventListener('keydown', notify)
@@ -375,8 +369,7 @@ export default function App() {
             <Info size={14} /> {t('header.about')}
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
-          {/* Keelevalik – header'i paremas nurgas. Valik salvestub localStorage'sse
-              ja URL uueneb (/ET), et eestikeelset linki saaks jagada. */}
+          {/* Keelevalik – header'i paremas nurgas */}
           <div
             style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}
             title={t('header.language')}
@@ -414,11 +407,11 @@ export default function App() {
           background: 'var(--bg-panel)',
         }}
       >
-        {/* Map-first: need nupud lülitavad paneele, mitte ei vaheta lehekülgi */}
+        {/* Kaardi abipaneelid avanevad overlay'na; Details lülitab paremat veergu */}
         <button
           data-focusable
-          className={`tab ${leftOpen ? 'active' : ''}`}
-          onClick={() => setLeftOpen((v) => !v)}
+          className={`tab ${overlay === 'targets' ? 'active' : ''}`}
+          onClick={() => setOverlay(overlay === 'targets' ? null : 'targets')}
           title={t('nav.targets')}
         >
           <Crosshair size={15} /> {t('nav.targets')}
@@ -433,6 +426,14 @@ export default function App() {
         </button>
         <button
           data-focusable
+          className={`tab ${overlay === 'objectives' ? 'active' : ''}`}
+          onClick={() => setOverlay(overlay === 'objectives' ? null : 'objectives')}
+          title={t('obj.title')}
+        >
+          <Flag size={15} /> {t('obj.title')}
+        </button>
+        <button
+          data-focusable
           className={`tab ${overlay === 'cities' ? 'active' : ''}`}
           onClick={() => setOverlay(overlay === 'cities' ? null : 'cities')}
         >
@@ -444,14 +445,6 @@ export default function App() {
           onClick={() => setOverlay(overlay === 'rnd' ? null : 'rnd')}
         >
           <FlaskConical size={15} /> {t('nav.rnd')}
-        </button>
-        <button
-          data-focusable
-          className={`tab ${logOpen ? 'active' : ''}`}
-          onClick={() => setLogOpen((v) => !v)}
-          title={t('nav.log')}
-        >
-          <ScrollText size={15} /> {t('nav.log')}
         </button>
         <span
           style={{
@@ -548,17 +541,79 @@ export default function App() {
         </div>
       )}
 
-      {/* Map-first töölaud: kaart on keskel ja ALATI mounted */}
+      {/* Map-first: kaart võtab kogu vasaku/keskmise pinna, paremal abipaneel */}
       <main className="map-first-grid">
-        {leftOpen && (
-          <aside className="left-panel">
-            <TargetListPanel
-              state={state}
-              selectedTargetId={selectedTargetId}
-              onSelectTarget={selectTarget}
-            />
-            <ObjectivesPanel state={state} />
-            {/* FOB ehituse juhtimine */}
+        <section className="center-col">
+          {/* MapView on alati mounted – vaateasend ja zoom säilivad */}
+          <MapView
+            state={state}
+            alpha={alpha}
+            selectedTargetId={selectedTargetId}
+            selectedCityId={selectedCityId}
+            selectedFobId={selectedFobId}
+            onSelectTarget={selectTarget}
+            onSelectCity={selectCity}
+            onSelectFOB={selectFob}
+            fobPlacementMode={fobMode || relocatingFobId !== null}
+            onPlaceFOB={placeFOB}
+          />
+        </section>
+
+        {rightOpen && (
+          <aside className="right-panel">
+            {/* Valitud objekti/linna/FOB detailid */}
+            <div style={{ flexShrink: 0, maxHeight: '38%', overflowY: 'auto' }}>
+              {selectedFob ? (
+                <div className="panel" style={{ padding: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 13 }}>
+                      {selectedFob.name}
+                    </strong>
+                    <button
+                      data-focusable
+                      onClick={() => setSelectedFobId(null)}
+                      style={{ padding: '2px 6px' }}
+                      title={t('sidebar.close')}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                  <div style={{ color: '#8fa3c8', fontSize: 12 }}>
+                    {selectedFob.destroyed
+                      ? t('sidebar.fobDestroyed')
+                      : selectedFob.constructionTicks > 0
+                        ? t('sidebar.fobSettingUp', { n: selectedFob.constructionTicks })
+                        : t('sidebar.fobOperational')}{' '}
+                    · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
+                  </div>
+                  {!selectedFob.destroyed && (
+                    <button
+                      data-focusable
+                      onClick={() => {
+                        setRelocatingFobId(selectedFob.id)
+                        setFobMode(false)
+                        setFobError(null)
+                      }}
+                      disabled={
+                        selectedFob.constructionTicks > 0 || relocatingFobId === selectedFobId
+                      }
+                      style={{ marginTop: 6, fontSize: 12 }}
+                    >
+                      <Move size={13} />
+                      {relocatingFobId === selectedFob.id
+                        ? t('sidebar.relocateActive')
+                        : t('sidebar.relocateFob')}
+                    </button>
+                  )}
+                </div>
+              ) : selectedCity ? (
+                <CityPanel state={state} store={store} city={selectedCity} />
+              ) : (
+                <MissionPanel state={state} store={store} target={selectedTarget} />
+              )}
+            </div>
+
+            {/* FOB ehituse juhtimine (paremal) */}
             <div className="panel" style={{ padding: 10, flexShrink: 0 }}>
               <button
                 data-focusable
@@ -614,89 +669,55 @@ export default function App() {
                 </div>
               )}
             </div>
-          </aside>
-        )}
 
-        <section className="center-col">
-          {/* MapView on alati mounted – vaateasend ja zoom säilivad */}
-          <MapView
-            state={state}
-            alpha={alpha}
-            selectedTargetId={selectedTargetId}
-            selectedCityId={selectedCityId}
-            selectedFobId={selectedFobId}
-            onSelectTarget={selectTarget}
-            onSelectCity={selectCity}
-            onSelectFOB={selectFob}
-            fobPlacementMode={fobMode || relocatingFobId !== null}
-            onPlaceFOB={placeFOB}
-          />
-          {logOpen && (
-            <div className="log-strip">
-              <EventLog state={state} />
-            </div>
-          )}
-        </section>
-
-        {rightOpen && (
-          <aside className="right-panel">
-            {selectedFob ? (
-              <div className="panel" style={{ padding: 10, flexShrink: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 13 }}>
-                    {selectedFob.name}
-                  </strong>
-                  <button
-                    data-focusable
-                    onClick={() => setSelectedFobId(null)}
-                    style={{ padding: '2px 6px' }}
-                    title={t('sidebar.close')}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-                <div style={{ color: '#8fa3c8', fontSize: 12 }}>
-                  {selectedFob.destroyed
-                    ? t('sidebar.fobDestroyed')
-                    : selectedFob.constructionTicks > 0
-                      ? t('sidebar.fobSettingUp', { n: selectedFob.constructionTicks })
-                      : t('sidebar.fobOperational')}{' '}
-                  · HP {Math.round(selectedFob.hp)}/{selectedFob.maxHp}
-                </div>
-                {!selectedFob.destroyed && (
-                  <button
-                    data-focusable
-                    onClick={() => {
-                      setRelocatingFobId(selectedFob.id)
-                      setFobMode(false)
-                      setFobError(null)
-                    }}
-                    disabled={
-                      selectedFob.constructionTicks > 0 || relocatingFobId === selectedFobId
-                    }
-                    style={{ marginTop: 6, fontSize: 12 }}
-                  >
-                    <Move size={13} />
-                    {relocatingFobId === selectedFob.id
-                      ? t('sidebar.relocateActive')
-                      : t('sidebar.relocateFob')}
-                  </button>
-                )}
-              </div>
-            ) : selectedCity ? (
-              <CityPanel state={state} store={store} city={selectedCity} />
-            ) : (
-              <MissionPanel state={state} store={store} target={selectedTarget} />
-            )}
-            <div style={{ maxHeight: 260, overflowY: 'auto', flexShrink: 0 }}>
+            {/* Aktiivsed missioonid */}
+            <div style={{ maxHeight: 170, overflowY: 'auto', flexShrink: 0 }}>
               <h3 style={{ margin: '0 0 6px' }}>{t('sidebar.activeMissions')}</h3>
               <OperationsPanel state={state} store={store} onShow3D={(id) => setAttackMissionId(id)} />
+            </div>
+
+            {/* Event log – paremal, võtab ülejäänud kõrguse */}
+            <div style={{ flex: 1, minHeight: 120 }}>
+              <EventLog state={state} />
             </div>
           </aside>
         )}
       </main>
 
-      {/* Cities / R&D avanevad kaardi peale paneelidena (mitte eraldi lehtedena) */}
+      {/* Abipaneelid overlay'na kaardi peal */}
+      {overlay === 'targets' && (
+        <OverlayPanel
+          title={
+            <>
+              <Crosshair size={14} /> {t('cc.title')}
+            </>
+          }
+          onClose={() => setOverlay(null)}
+          width={560}
+        >
+          <TargetListPanel
+            state={state}
+            selectedTargetId={selectedTargetId}
+            onSelectTarget={(id) => {
+              selectTarget(id)
+              if (id) setOverlay(null)
+            }}
+          />
+        </OverlayPanel>
+      )}
+      {overlay === 'objectives' && (
+        <OverlayPanel
+          title={
+            <>
+              <Flag size={14} /> {t('obj.title')}
+            </>
+          }
+          onClose={() => setOverlay(null)}
+          width={480}
+        >
+          <ObjectivesPanel state={state} />
+        </OverlayPanel>
+      )}
       {overlay === 'cities' && (
         <OverlayPanel
           title={
