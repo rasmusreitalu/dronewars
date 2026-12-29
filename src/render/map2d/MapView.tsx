@@ -475,12 +475,30 @@ export function MapView({ state, alpha, version, selectedTargetId, selectedCityI
 
     // Missions: faint full route, bright flown trail, heading-rotated markers.
     // Distance is interpolated with alpha → smooth 60 fps movement between ticks.
+    // REVIEW-003: Asset-specific visuals — iga assetitüüp on visuaalselt eristatav
+    // (värv + kuju + silt + trail), et oleks kohe näha mis välja lasti ja liigub.
     for (const m of missions) {
       if (m.status !== 'enroute' && m.status !== 'attacking') continue
       const dt = getAssetType(state, m.droneTypeId)
       const isRocket = dt?.kind === 'rocket'
       const isEnemy = m.side === 'enemy'
+      const assetId = m.droneTypeId
 
+      // --- Assetipõhine värviskeem ---
+      // Player: shrike=sini (kiire), hammer=amber (raske), lance=kuld (rakett)
+      // Enemy: geran=punane, khinzal=oranž-punane
+      const ASSET_COLORS: Record<string, { main: string; trail: string; glow: string; label: string }> = {
+        shrike:  { main: '#5aa9e6', trail: 'rgba(90, 169, 230, 0.6)',  glow: 'rgba(90, 169, 230, 0.15)',  label: '#9ecfff' },
+        hammer:  { main: '#f0b429', trail: 'rgba(240, 180, 41, 0.6)',  glow: 'rgba(240, 180, 41, 0.15)',  label: '#ffd27a' },
+        lance:   { main: '#ffd27a', trail: 'rgba(255, 210, 122, 0.7)', glow: 'rgba(255, 210, 122, 0.2)',  label: '#ffe4a3' },
+        geran:   { main: '#ff6b6b', trail: 'rgba(224, 82, 82, 0.6)',   glow: 'rgba(224, 82, 82, 0.15)',   label: '#ff8080' },
+        khinzal: { main: '#ff9940', trail: 'rgba(255, 153, 64, 0.7)',  glow: 'rgba(255, 153, 64, 0.2)',   label: '#ffb366' },
+      }
+      const colors = ASSET_COLORS[assetId] ?? (isEnemy
+        ? { main: '#ff6b6b', trail: 'rgba(224, 82, 82, 0.6)', glow: 'rgba(224, 82, 82, 0.15)', label: '#ff8080' }
+        : { main: '#f0b429', trail: 'rgba(240, 180, 41, 0.6)', glow: 'rgba(240, 180, 41, 0.15)', label: '#f0b429' })
+
+      // --- Full route (faint dashed) ---
       ctx.beginPath()
       m.route.forEach((wp, i) => {
         const p = worldToScreen(wp.x, wp.y)
@@ -493,10 +511,30 @@ export function MapView({ state, alpha, version, selectedTargetId, selectedCityI
       ctx.stroke()
       ctx.setLineDash([])
 
+      // --- Launch flash: expanding ring at origin for first ~30 ticks ---
+      const ticksSinceLaunch = state.tick - m.launchedTick
+      if (ticksSinceLaunch >= 0 && ticksSinceLaunch < 30 && m.route.length > 0) {
+        const origin = worldToScreen(m.route[0].x, m.route[0].y)
+        const progress = ticksSinceLaunch / 30
+        const radius = 8 + progress * 22
+        ctx.beginPath()
+        ctx.arc(origin.x, origin.y, radius, 0, Math.PI * 2)
+        ctx.strokeStyle = colors.main
+        ctx.globalAlpha = 1 - progress
+        ctx.lineWidth = 2.5
+        ctx.stroke()
+        ctx.globalAlpha = 1
+        // Inner flash
+        ctx.beginPath()
+        ctx.arc(origin.x, origin.y, 4 + progress * 6, 0, Math.PI * 2)
+        ctx.fillStyle = colors.glow
+        ctx.fill()
+      }
+
       if (m.status === 'enroute' && dt) {
         const d = Math.min(m.distanceFlown + dt.speed * alpha, m.routeLength)
 
-        // Flown trail (bright) – makes progress visible in real time
+        // Flown trail (bright) – asset-specific color
         const N = 24
         ctx.beginPath()
         for (let i = 0; i <= N; i++) {
@@ -505,8 +543,8 @@ export function MapView({ state, alpha, version, selectedTargetId, selectedCityI
           if (i === 0) ctx.moveTo(sp.x, sp.y)
           else ctx.lineTo(sp.x, sp.y)
         }
-        ctx.strokeStyle = isEnemy ? 'rgba(224, 82, 82, 0.6)' : 'rgba(240, 180, 41, 0.6)'
-        ctx.lineWidth = 2
+        ctx.strokeStyle = colors.trail
+        ctx.lineWidth = isRocket ? 2.5 : 2
         ctx.stroke()
 
         // Heading from recent movement
@@ -515,13 +553,13 @@ export function MapView({ state, alpha, version, selectedTargetId, selectedCityI
         const ang = Math.atan2(pos.y - back.y, pos.x - back.x)
         const p = worldToScreen(pos.x, pos.y)
 
-        // Glow around the group
+        // Glow around the group – asset-specific color
         ctx.beginPath()
         ctx.arc(p.x, p.y, 10, 0, Math.PI * 2)
-        ctx.fillStyle = isEnemy ? 'rgba(224, 82, 82, 0.15)' : 'rgba(240, 180, 41, 0.15)'
+        ctx.fillStyle = colors.glow
         ctx.fill()
 
-        // Formation markers rotated to heading; rockets get a flame trail
+        // --- Formation markers: asset-specific shapes ---
         const shown = Math.min(m.dronesAlive, 8)
         for (let i = 0; i < shown; i++) {
           const ox = ((i % 3) - 1) * 9
@@ -529,31 +567,77 @@ export function MapView({ state, alpha, version, selectedTargetId, selectedCityI
           ctx.save()
           ctx.translate(p.x + ox, p.y + oy)
           ctx.rotate(ang)
+
           if (isRocket) {
+            // Rocket: elongated body + flame trail
+            // Flame
             ctx.beginPath()
             ctx.moveTo(-5, 0)
-            ctx.lineTo(-18, 0)
-            ctx.strokeStyle = 'rgba(255, 140, 50, 0.9)'
+            ctx.lineTo(-18 - Math.random() * 4, 0)
+            ctx.strokeStyle = isEnemy ? 'rgba(255, 100, 50, 0.9)' : 'rgba(255, 140, 50, 0.9)'
             ctx.lineWidth = 2.5
             ctx.stroke()
+            // Body: elongated hexagon
+            ctx.beginPath()
+            ctx.moveTo(9, 0)
+            ctx.lineTo(4, -3)
+            ctx.lineTo(-5, -3)
+            ctx.lineTo(-5, 3)
+            ctx.lineTo(4, 3)
+            ctx.closePath()
+            ctx.fillStyle = colors.main
+            ctx.fill()
+            // Nose highlight
+            ctx.beginPath()
+            ctx.moveTo(9, 0)
+            ctx.lineTo(4, -3)
+            ctx.lineTo(4, 3)
+            ctx.closePath()
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'
+            ctx.fill()
+          } else if (assetId === 'shrike' || assetId === 'geran') {
+            // Shrike/Geran: small swift chevron (fast attack drone)
+            ctx.beginPath()
+            ctx.moveTo(8, 0)
+            ctx.lineTo(-2, -5)
+            ctx.lineTo(0, 0)
+            ctx.lineTo(-2, 5)
+            ctx.closePath()
+            ctx.fillStyle = colors.main
+            ctx.fill()
+          } else {
+            // Hammer: wide heavy triangle (heavy payload drone)
+            ctx.beginPath()
+            ctx.moveTo(7, 0)
+            ctx.lineTo(-5, -6)
+            ctx.lineTo(-3, 0)
+            ctx.lineTo(-5, 6)
+            ctx.closePath()
+            ctx.fillStyle = colors.main
+            ctx.fill()
+            // Heavy back edge
+            ctx.beginPath()
+            ctx.moveTo(-5, -6)
+            ctx.lineTo(-5, 6)
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)'
+            ctx.lineWidth = 1.5
+            ctx.stroke()
           }
-          ctx.beginPath()
-          ctx.moveTo(7, 0)
-          ctx.lineTo(-4, -4)
-          ctx.lineTo(-4, 4)
-          ctx.closePath()
-          ctx.fillStyle = isEnemy ? '#ff6b6b' : isRocket ? '#ffd27a' : '#f0b429'
-          ctx.fill()
           ctx.restore()
         }
 
-        // Live progress label
-        ctx.fillStyle = isEnemy ? '#ff8080' : '#f0b429'
+        // --- Asset type label + progress ---
+        const assetLabel = isEnemy
+          ? (assetId === 'khinzal' ? 'KHINZAL' : 'GERAN')
+          : (assetId === 'shrike' ? 'SHRIKE' : assetId === 'hammer' ? 'HAMMER' : 'LANCE')
+        ctx.fillStyle = colors.label
+        ctx.font = 'bold 10px monospace'
+        ctx.fillText(assetLabel, p.x + 14, p.y - 20)
         ctx.font = '11px monospace'
         ctx.fillText(
           `${m.id} ${m.dronesAlive}/${m.totalDrones} ${Math.round((d / m.routeLength) * 100)}%`,
           p.x + 14,
-          p.y - 10,
+          p.y - 8,
         )
       }
     }
