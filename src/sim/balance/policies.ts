@@ -215,7 +215,29 @@ const expert: Policy = {
         if (count >= 1 && launchMission(s, tgt.id, dt.id, count).ok) return // snipe on prioriteet
       }
     }
-    // 5. Tavalised löögid prioriteedi järjekorras; lance-reserv (≥2) hoitakse
+    // 5. Alfa-löögi võimalus: kui mõne sihtmärgi vastu on kogunenud suur varu
+    // (≥2x vajalik, miinimum 8 drooni), tühjenda KOGU varu ühe korraga.
+    // (Kasutaja doktriin: "oota, kuni tekib piisavalt keskmaad ja rakette,
+    // siis pommitada viimased objektid".) Kui sellist võimalust pole, jätkuvad
+    // tavalised löögid allpool – ootamine üksi ei tohi mängu seiskada.
+    const busyAlpha = busyTargets(s)
+    const byPrio = [...s.targets]
+      .filter((t) => !t.destroyed && !busyAlpha.has(t.id))
+      .sort((a, b) => (EXPERT_PRIO[b.kind] ?? 0) - (EXPERT_PRIO[a.kind] ?? 0) || b.hp - a.hp)
+    for (const t of byPrio) {
+      const d = routeDistance(s, t)
+      for (const dt of [...s.droneTypes].sort((a, b) => b.payload - a.payload)) {
+        if (d > dt.range) continue
+        const reserve = dt.id === 'lance' ? 2 : 0
+        const available = (s.assets[dt.id] ?? 0) - reserve
+        const need = Math.ceil(t.hp / dt.payload)
+        if (available >= Math.max(need * 2, 8)) {
+          launchMission(s, t.id, dt.id, available)
+          return
+        }
+      }
+    }
+    // 6. Tavalised löögid prioriteedi järjekorras; lance-reserv (≥2) hoitakse
     // FOB-snipe jaoks. Pakett = massiivne ülekoormus (3x vajalik + miinimum 6),
     // mitte täpne miinimum – attrition sööb miinimumpaketi teel ära.
     const busy = busyTargets(s)
