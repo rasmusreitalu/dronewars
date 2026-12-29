@@ -7,6 +7,7 @@ import {
   FIRST_ENEMY_ATTACK_TICK,
   FOB_BUILD_TICKS,
   RETALIATION_DELAY_TICKS,
+  TUNING,
   abortMission,
   createInitialState,
   estimateRisk,
@@ -401,9 +402,9 @@ describe('front line movement', () => {
 
   it('front shift is capped', () => {
     const s = createInitialState(66)
-    s.frontShift = 595
+    s.frontShift = TUNING.frontShiftMax - 5
     forceStrike(s, 'airfield') // +50 km
-    expect(s.frontShift).toBeLessThanOrEqual(600)
+    expect(s.frontShift).toBeLessThanOrEqual(TUNING.frontShiftMax)
   })
 
   // Lava vaenlase missioon, mis kohe hävitab linna

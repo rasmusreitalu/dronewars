@@ -148,6 +148,7 @@ export const TUNING = {
   cityRegenMult: 1, // linna isetaastumise kordaja
   enemyFobBuildTicks: ENEMY_FOB_BUILD_TICKS, // vaenlase FOB ehitusaeg
   adBuildTicks: AD_BUILD_TICKS, // AD patarei ehitusaeg
+  frontShiftMax: 1000, // rinde nihke lagi idas (oli 600 – tõstetud, et FOB-id saaksid lõppmängus kaasa liikuda)
 }
 
 /** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
@@ -1057,7 +1058,7 @@ export function tick(state: GameState): void {
           // Mitte-AA sihtmärgi hävitamine liigutab rindejoont itta
           const gain = FRONT_GAIN[target.kind] ?? 0
           if (gain > 0) {
-            state.frontShift = Math.min(FRONT_SHIFT_MAX, state.frontShift + gain)
+            state.frontShift = Math.min(TUNING.frontShiftMax, state.frontShift + gain)
             addEvent(state, `Front line advanced east (+${gain} km) – ${target.name} destroyed`)
           }
           cancelMissionsToTarget(state, target.id, m.id, target.name)
