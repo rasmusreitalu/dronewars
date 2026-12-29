@@ -13,7 +13,7 @@ import { checkDesignTargets, formatTable } from './balance/sweep'
 // hard assertid – balancing on iteratiivne.
 // ---------------------------------------------------------------------------
 
-const SEEDS = [1, 7, 11, 21, 42, 55]
+const SEEDS = [1, 7, 11, 21, 42, 55, 66, 77, 88, 99, 123, 777]
 const DIFFICULTIES = ['recruit', 'veteran', 'commander'] as const
 const LAST_RUN_PATH = join(__dirname, '..', '..', 'balance-last-run.json')
 const BASELINE_PATH = join(__dirname, '..', '..', 'balance-baseline.json')

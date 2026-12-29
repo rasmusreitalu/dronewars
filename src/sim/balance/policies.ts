@@ -70,23 +70,50 @@ function activePlayerFobs(s: GameState) {
   return s.fobs.filter((f) => !f.destroyed)
 }
 
-// --- 1. NOVICE: ebaoptimaalsed otsused ----------------------------------------
-// Juhuslik sihtmärk + juhuslik vahend, sageli ulatusest väljas (raiskab aega),
-// kunagi ei ehita AD-d/FOB-e, ei remondi, ei uurista. Esindab esimest korda mängijat.
+// --- 1. NOVICE: algaja inimene, kes saab põhitõdedest aru ---------------------
+// Teab, et sihtmärk peab ulatuses olema, ehitab aeg-ajalt AD-d ja remondib,
+// aga: reageerib aeglaselt, valib LÄHIMA (mitte väärtuslikuma) sihtmärgi,
+// saadab täpse miinimumpaketi (attrition sööb selle teel ära), ei ehita FOB-e,
+// ei uurista, unustab pooled korrad remontida. Esindab päris algajat, mitte
+// juhuslikku müra.
 const novice: Policy = {
   id: 'novice',
-  label: 'Novice (random strikes, no defense)',
-  interval: 120,
+  label: 'Novice (understands basics, slow, no FOBs/research/overload)',
+  interval: 60,
   step(s) {
     const r = () => nextRandom(s.rng)
-    const targets = s.targets.filter((t) => !t.destroyed)
-    if (targets.length === 0) return
-    const t = targets[Math.floor(r() * targets.length)]
-    const dts = s.droneTypes.filter((dt) => (s.assets[dt.id] ?? 0) > 0)
-    if (dts.length === 0) return
-    const dt = dts[Math.floor(r() * dts.length)]
-    const count = Math.min(1 + Math.floor(r() * 2), s.assets[dt.id] ?? 0)
-    if (count >= 1) launchMission(s, t.id, dt.id, count) // võib ebaõnnestuda – see ongi point
+    // Remont: ainult kriitiliselt pihta saanud linn ja pooled korrad "unustab"
+    const hurt = s.cities
+      .filter((c) => !c.destroyed && c.hp < c.maxHp * 0.4 && !c.repairBoost)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
+    if (hurt && s.cities.filter((c) => c.repairBoost).length < MAX_REPAIR_BOOSTS && r() < 0.5) {
+      toggleRepairBoost(s, hurt.id)
+      return
+    }
+    // AD: ehitab aeg-ajalt (30% sammust) kõige ohustatumale AD-ta linnale
+    if (r() < 0.3) {
+      const noAD = s.cities
+        .filter((c) => !c.destroyed && c.adLevel === 0 && c.adBuilding === 0)
+        .sort((a, b) => b.pos.x - a.pos.x)[0]
+      if (noAD) {
+        buildAD(s, noAD.id)
+        return
+      }
+    }
+    // Löök: LÄHIM kättesaadav sihtmärk (ükskõik millise vahendi ulatuses),
+    // parim ulatuses olev vahend, täpne miinimumpakett (ilma ülekoormuseta)
+    const busy = busyTargets(s)
+    const cands = s.targets
+      .filter((t) => !t.destroyed && !busy.has(t.id))
+      .map((t) => ({ t, d: routeDistance(s, t) }))
+      .sort((a, b) => a.d - b.d)
+    for (const { t, d } of cands) {
+      const dt = bestAsset(s, d)
+      if (!dt) continue // ükski vahend ei ulatu – proovi järgmist
+      const need = Math.max(1, Math.ceil(t.hp / dt.payload))
+      const count = Math.min(s.assets[dt.id] ?? 0, need)
+      if (count >= 1 && launchMission(s, t.id, dt.id, count).ok) return
+    }
   },
 }
 

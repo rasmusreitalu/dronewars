@@ -143,7 +143,8 @@ export const AD_BUILD_TICKS = 600
  */
 export const TUNING = {
   initialStockMult: 1, // algvarude kordaja (createInitialState)
-  assetCap: ASSET_CAP, // lao lagi (tootmine)
+  assetCap: ASSET_CAP, // lao lagi TÜÜBI kohta (tootmine peatub ainult täis tüübil)
+  perTypeProductionCap: 1, // 1 = täis tüüp peatab ainult enda tootmise; 0 = vana kogulagi (A/B mõõtmiseks)
   cityRegenMult: 1, // linna isetaastumise kordaja
   enemyFobBuildTicks: ENEMY_FOB_BUILD_TICKS, // vaenlase FOB ehitusaeg
   adBuildTicks: AD_BUILD_TICKS, // AD patarei ehitusaeg
@@ -815,9 +816,16 @@ export function tick(state: GameState): void {
   state.tick++
 
   // --- Passiivne tootmine -------------------------------------------------
+  // Lagi on tüübipõhine: täis tüüp peatab AINULT enda tootmise, teised jätkavad.
+  // (Varem peatas ühine kogulagi KÕIKIDE tüüpide tootmise – deadlock, kus nt
+  // 40 shrike'i blokeeris hammerite/lance'ide ehitamise üldse.)
   for (const dt of state.droneTypes) {
-    const totalStock = Object.values(state.assets).reduce((a, b) => a + b, 0)
-    if (totalStock >= TUNING.assetCap) break
+    if (TUNING.perTypeProductionCap) {
+      if ((state.assets[dt.id] ?? 0) >= TUNING.assetCap) continue
+    } else {
+      const totalStock = Object.values(state.assets).reduce((a, b) => a + b, 0)
+      if (totalStock >= TUNING.assetCap) break
+    }
     state.production[dt.id] = (state.production[dt.id] ?? 0) + 1
     if (state.production[dt.id] >= dt.buildTime) {
       state.production[dt.id] = 0
