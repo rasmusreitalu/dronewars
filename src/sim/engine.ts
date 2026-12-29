@@ -396,6 +396,10 @@ export function launchMission(
   count: number,
 ): { ok: boolean; error?: string; missionId?: string } {
   if (state.gameOver) return { ok: false, error: 'Campaign is over' }
+  // DW03: valideeri count ENNE igasugust mutatsiooni – peab olema positiivne täisarv
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    return { ok: false, error: 'Count must be a positive integer' }
+  }
   const target = state.targets.find((t) => t.id === targetId)
   if (!target) return { ok: false, error: 'Target not found' }
   if (target.destroyed) return { ok: false, error: 'Target already destroyed' }
@@ -439,6 +443,7 @@ export function launchMission(
 }
 
 export function abortMission(state: GameState, missionId: string): boolean {
+  if (state.gameOver) return false // DW15: pärast kampaania lõppu ei tohi olekut muuta
   const m = state.missions.find((x) => x.id === missionId)
   if (!m || m.status !== 'enroute' || m.side !== 'player') return false
   m.status = 'aborted'
@@ -458,7 +463,7 @@ export function toggleRepairBoost(state: GameState, cityId: string): { ok: boole
   if (city.destroyed) return { ok: false, error: 'Destroyed cities cannot be repaired' }
   if (!city.repairBoost) {
     if (city.hp >= city.maxHp) return { ok: false, error: 'City is already at full health' }
-    const active = state.cities.filter((c) => c.repairBoost).length
+    const active = state.cities.filter((c) => !c.destroyed && c.repairBoost).length
     if (active >= MAX_REPAIR_BOOSTS) {
       return { ok: false, error: `Repair crews busy (max ${MAX_REPAIR_BOOSTS} locations)` }
     }
@@ -1100,6 +1105,9 @@ export function tick(state: GameState): void {
           city.hp = Math.max(0, city.hp - damage)
           if (city.hp <= 0 && !city.destroyed) {
             city.destroyed = true
+            // DW04: vabasta remondimeeskond ja peata pooleliolev AD ehitus
+            city.repairBoost = false
+            city.adBuilding = 0
             state.frontShift = Math.max(FRONT_SHIFT_MIN, state.frontShift - FRONT_LOSS_ON_CITY_LOST)
             addEvent(state, `Front line pushed back west (-${FRONT_LOSS_ON_CITY_LOST} km) – ${city.name} lost`)
             cancelMissionsToTarget(state, city.id, m.id, city.name)
@@ -1117,6 +1125,16 @@ export function tick(state: GameState): void {
           if (fob.destroyed) {
             m.status = 'aborted'
             m.resolvedTick = state.tick
+            continue
+          }
+          // DW05: kui FOB on vahepeal relokeeritud, tabab rakett tühja kohta
+          const endpoint = m.route[m.route.length - 1]
+          const fobMoved = Math.hypot(endpoint.x - fob.pos.x, endpoint.y - fob.pos.y) > 1
+          if (fobMoved) {
+            m.damageDealt = 0
+            m.status = 'failed'
+            m.resolvedTick = state.tick
+            addEvent(state, `ENEMY mission ${m.id} hit empty ground – ${fob.name} had relocated`)
             continue
           }
           // FOB-il pole AA-võimekust – lihtne maha võtta
