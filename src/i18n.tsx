@@ -60,6 +60,7 @@ const EN: Record<string, string> = {
   'nav.frontTip':
     'Front line position – destroy targets to push it east. WIN: destroy ALL enemy targets (every bridge, depot, HQ, airfield, SAM, radar, enemy FOB)',
   'nav.citiesLabel': 'CITIES',
+  'nav.citiesLeft': 'Cities left {a}/{b}',
   'nav.citiesTip': 'LOSE: all 12 cities destroyed ends the campaign',
   'nav.shortRange': 'Short-range drones (≤1000 km)',
   'nav.longRange': 'Long-range drones (>1000 km)',
@@ -352,6 +353,7 @@ const ET: Record<string, string> = {
   'nav.frontTip':
     'Rindejoone asukoht – hävita objekte, et seda itta liigutada. VÕIT: hävita KÕIK vaenlase objektid (iga sild, depoo, staap, lennuväli, SAM, radar, vaenlase FOB)',
   'nav.citiesLabel': 'LINNAD',
+  'nav.citiesLeft': 'Linnu alles {a}/{b}',
   'nav.citiesTip': 'KAOTUS: kõik 12 linna hävitatud lõpetab kampaania',
   'nav.shortRange': 'Lähimaadroonid (≤1000 km)',
   'nav.longRange': 'Kaugmaadroonid (>1000 km)',

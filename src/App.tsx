@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { GameStore, useGameSnapshot } from './game/store'
 import { useGameLoop } from './game/useGameLoop'
 import { useGameInput } from './input/useGameInput'
@@ -43,7 +44,7 @@ import { NewScenarioPopup } from './ui/NewScenarioPopup'
 import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
 import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
-import { signedKm, translateError, useI18n } from './i18n'
+import { translateError, useI18n } from './i18n'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -210,6 +211,30 @@ export default function App() {
   const fobLimit = maxFobs(state)
   const fobBuildSeconds = Math.round((FOB_BUILD_TICKS * SIM_TICK_MS) / 1000)
   const citiesHeld = state.cities.filter((c) => !c.destroyed).length
+
+  // Vertikaalse vasaku sakiriba nupp (ikoon + väike silt, ülalt alla loetav)
+  const railBtnStyle = (active: boolean) =>
+    ({
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: 3,
+      padding: '8px 2px',
+      width: '100%',
+      fontSize: 9,
+      letterSpacing: '0.04em',
+      background: active ? 'rgba(240, 180, 41, 0.08)' : 'transparent',
+      color: active ? 'var(--amber)' : 'var(--text-dim)',
+      border: 'none',
+      borderLeft: active ? '2px solid var(--amber)' : '2px solid transparent',
+      clipPath: 'none',
+    }) as const
+  const railButton = (active: boolean, onClick: () => void, icon: ReactNode, label: string) => (
+    <button data-focusable onClick={onClick} title={label} style={railBtnStyle(active)}>
+      {icon}
+      <span>{label}</span>
+    </button>
+  )
 
   // Tutorial briefing'u sulgemine (jäetakse meelde localStorage'sse)
   const dismissTutorial = () => {
@@ -396,117 +421,6 @@ export default function App() {
         </div>
       </header>
 
-      <nav
-        style={{
-          display: 'flex',
-          gap: 4,
-          padding: '4px 12px',
-          borderBottom: '1px solid var(--border)',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          background: 'var(--bg-panel)',
-        }}
-      >
-        {/* Kaardi abipaneelid avanevad overlay'na; Details lülitab paremat veergu */}
-        <button
-          data-focusable
-          className={`tab ${overlay === 'targets' ? 'active' : ''}`}
-          onClick={() => setOverlay(overlay === 'targets' ? null : 'targets')}
-          title={t('nav.targets')}
-        >
-          <Crosshair size={15} /> {t('nav.targets')}
-        </button>
-        <button
-          data-focusable
-          className={`tab ${rightOpen ? 'active' : ''}`}
-          onClick={() => setRightOpen((v) => !v)}
-          title={t('nav.details')}
-        >
-          <TargetIcon size={15} /> {t('nav.details')}
-        </button>
-        <button
-          data-focusable
-          className={`tab ${overlay === 'objectives' ? 'active' : ''}`}
-          onClick={() => setOverlay(overlay === 'objectives' ? null : 'objectives')}
-          title={t('obj.title')}
-        >
-          <Flag size={15} /> {t('obj.title')}
-        </button>
-        <button
-          data-focusable
-          className={`tab ${overlay === 'cities' ? 'active' : ''}`}
-          onClick={() => setOverlay(overlay === 'cities' ? null : 'cities')}
-        >
-          <Building2 size={15} /> {t('nav.cities')}
-        </button>
-        <button
-          data-focusable
-          className={`tab ${overlay === 'rnd' ? 'active' : ''}`}
-          onClick={() => setOverlay(overlay === 'rnd' ? null : 'rnd')}
-        >
-          <FlaskConical size={15} /> {t('nav.rnd')}
-        </button>
-        <span
-          style={{
-            marginLeft: 'auto',
-            display: 'flex',
-            gap: 18,
-            alignItems: 'center',
-          }}
-        >
-          <span
-            className="micro"
-            title={t('nav.frontTip')}
-            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <Flag size={14} color="var(--amber)" />
-            <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
-              {t('nav.front')} {signedKm(state.frontShift)} km
-            </span>
-          </span>
-          <span
-            className="micro"
-            title={t('nav.citiesTip')}
-            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <Building2 size={14} color={citiesHeld <= 3 ? 'var(--red)' : 'var(--blue)'} />
-            <span
-              className="mono"
-              style={{ fontSize: 13, color: citiesHeld <= 3 ? 'var(--red)' : 'var(--text)' }}
-            >
-              {t('nav.citiesLabel')} {citiesHeld}/12
-            </span>
-          </span>
-          <span
-            title={catTitle(t('nav.shortRange'), shortList)}
-            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <Send size={15} color="var(--amber)" />
-            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
-              {catCount(shortList)}
-            </span>
-          </span>
-          <span
-            title={catTitle(t('nav.longRange'), longList)}
-            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <Plane size={15} color="var(--amber)" />
-            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
-              {catCount(longList)}
-            </span>
-          </span>
-          <span
-            title={catTitle(t('nav.rockets'), rocketList)}
-            style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <Rocket size={15} color="var(--amber)" />
-            <span className="mono" style={{ fontSize: 14, color: 'var(--text)' }}>
-              {catCount(rocketList)}
-            </span>
-          </span>
-        </span>
-      </nav>
-
       {(state.retaliation || enemyInbound > 0) && (
         <div
           className="banner"
@@ -534,8 +448,45 @@ export default function App() {
         </div>
       )}
 
-      {/* Map-first: kaart võtab kogu vasaku/keskmise pinna, paremal abipaneel */}
+      {/* Map-first: vasakul vertikaalne sakiriba, keskel kaart, paremal abipaneel */}
       <main className="map-first-grid">
+        <div className="left-rail">
+          {railButton(
+            overlay === 'targets',
+            () => setOverlay(overlay === 'targets' ? null : 'targets'),
+            <Crosshair size={16} />,
+            t('nav.targets'),
+          )}
+          {railButton(rightOpen, () => setRightOpen((v) => !v), <TargetIcon size={16} />, t('nav.details'))}
+          {railButton(
+            overlay === 'rnd',
+            () => setOverlay(overlay === 'rnd' ? null : 'rnd'),
+            <FlaskConical size={16} />,
+            t('nav.rnd'),
+          )}
+          {/* Objectives jääb järjekorras viimaseks */}
+          {railButton(
+            overlay === 'objectives',
+            () => setOverlay(overlay === 'objectives' ? null : 'objectives'),
+            <Flag size={16} />,
+            t('obj.title'),
+          )}
+          {/* Cities: vasak alumine nurk – ainult ikoon + count, tooltip "Cities left" */}
+          <button
+            data-focusable
+            onClick={() => setOverlay(overlay === 'cities' ? null : 'cities')}
+            title={t('nav.citiesLeft', { a: citiesHeld, b: state.cities.length })}
+            style={{ ...railBtnStyle(overlay === 'cities'), marginTop: 'auto' }}
+          >
+            <Building2 size={16} color={citiesHeld <= 3 ? 'var(--red)' : 'var(--blue)'} />
+            <span
+              className="mono"
+              style={{ fontSize: 11, color: citiesHeld <= 3 ? 'var(--red)' : 'var(--text)' }}
+            >
+              {citiesHeld}/{state.cities.length}
+            </span>
+          </button>
+        </div>
         <section className="center-col">
           {/* MapView on alati mounted – vaateasend ja zoom säilivad */}
           <MapView
@@ -554,6 +505,39 @@ export default function App() {
 
         {rightOpen && (
           <aside className="right-panel">
+            {/* Assetite varude ülevaade – Mission Planning'u peal */}
+            <div
+              className="panel"
+              style={{ padding: '6px 10px', display: 'flex', gap: 16, alignItems: 'center', flexShrink: 0 }}
+            >
+              <span
+                title={catTitle(t('nav.shortRange'), shortList)}
+                style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+              >
+                <Send size={14} color="var(--amber)" />
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
+                  {catCount(shortList)}
+                </span>
+              </span>
+              <span
+                title={catTitle(t('nav.longRange'), longList)}
+                style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+              >
+                <Plane size={14} color="var(--amber)" />
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
+                  {catCount(longList)}
+                </span>
+              </span>
+              <span
+                title={catTitle(t('nav.rockets'), rocketList)}
+                style={{ cursor: 'help', display: 'flex', alignItems: 'center', gap: 5 }}
+              >
+                <Rocket size={14} color="var(--amber)" />
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
+                  {catCount(rocketList)}
+                </span>
+              </span>
+            </div>
             {/* Valitud objekti/linna/FOB detailid */}
             <div style={{ flexShrink: 0, maxHeight: '38%', overflowY: 'auto' }}>
               {selectedFob ? (

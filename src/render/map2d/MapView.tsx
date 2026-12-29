@@ -856,7 +856,9 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       style={{ padding: 4, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}
     >
       {/* Canvas täidab kogu pinna; koordinaadid nõrgalt paremas alanurgas */}
-      <div ref={wrapRef} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div ref={wrapRef} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {/* Sisemine kast = täpne canvas'i suurus, et koordinaadid oleksid KAARDI peal */}
+        <div style={{ position: 'relative', width: cssSize?.w, height: cssSize?.h, maxWidth: '100%', maxHeight: '100%' }}>
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
@@ -864,10 +866,8 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           data-focusable
           tabIndex={0}
           style={{
-            width: cssSize?.w,
-            height: cssSize?.h,
-            maxWidth: '100%',
-            maxHeight: '100%',
+            width: '100%',
+            height: '100%',
             background: '#0b1020',
             cursor: fobPlacementMode ? 'crosshair' : dragging ? 'grabbing' : 'grab',
             touchAction: 'none',
@@ -884,14 +884,14 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           setDragging(false)
         }}
         />
-        {/* Koordinaadid nõrgalt nähtavad kaardi paremas alanurgas (ainult hover'il) */}
+        {/* Koordinaadid nõrgalt nähtavad KAARDI paremas alanurgas (ainult hover'il) */}
         {hover && (
           <div
             className="mono"
             style={{
               position: 'absolute',
-              right: 8,
-              bottom: 6,
+              right: 6,
+              bottom: 4,
               fontSize: 10,
               color: 'rgba(223, 230, 245, 0.35)',
               pointerEvents: 'none',
@@ -901,6 +901,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
             X {Math.round(hover.x)} · Y {Math.round(hover.y)} km
           </div>
         )}
+        </div>
       </div>
     </div>
   )
