@@ -20,11 +20,9 @@ import type { Difficulty } from './sim'
 import {
   AlertTriangle,
   Building2,
-  Clock,
   Crosshair,
   Flag,
   FlaskConical,
-  Globe,
   Info,
   Move,
   Pause,
@@ -41,6 +39,7 @@ import {
   X,
 } from 'lucide-react'
 import { GameOverOverlay } from './ui/GameOverOverlay'
+import { NewScenarioPopup } from './ui/NewScenarioPopup'
 import { ObjectivesOverlay } from './ui/ObjectivesOverlay'
 import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
@@ -54,15 +53,16 @@ export default function App() {
   const { state, alpha } = useGameSnapshot(store)
   useGameLoop(store)
 
-  // Raskusaste + seed (enne kampaania algust muudetavad; seed kordab kaarti)
+  // Raskusaste (uus stsenaarium valib popup'is koos seed'iga)
   const [difficulty, setDifficulty] = useState<Difficulty>('veteran')
-  const [seedInput, setSeedInput] = useState('')
 
   // Map-first: kaart on ALATI mounted ja võtab kogu vasaku/keskmise pinna.
   // Kõik abipaneelid (Targets, Objectives, Cities, R&D) avanevad overlay'na;
   // paremal on detailid + FOB + missioonid + event log.
   const [rightOpen, setRightOpen] = useState(true)
   const [overlay, setOverlay] = useState<'targets' | 'objectives' | 'cities' | 'rnd' | null>(null)
+  const [scenarioPopupOpen, setScenarioPopupOpen] = useState(false)
+  const [langMenuOpen, setLangMenuOpen] = useState(false)
 
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null)
@@ -130,14 +130,10 @@ export default function App() {
     setAboutOpen(true)
   }
 
-  // Uus stsenaarium: uus seed → uus kaart, linnad, sihtmärgid.
-  const newScenario = () => {
-    const parsed = Number(seedInput)
-    const seed =
-      seedInput.trim() !== '' && Number.isFinite(parsed)
-        ? Math.abs(Math.floor(parsed))
-        : Math.floor(Math.random() * 1e9)
-    setStore(new GameStore(seed, difficulty))
+  // Uus stsenaarium: popup'is valitud raskusaste + seed (tühi = juhuslik)
+  const createScenario = (seed: number | null, diff: Difficulty) => {
+    setDifficulty(diff)
+    setStore(new GameStore(seed ?? Math.floor(Math.random() * 1e9), diff))
     setSelectedTargetId(null)
     setSelectedCityId(null)
     setAttackMissionId(null)
@@ -148,6 +144,7 @@ export default function App() {
     setRelocatingFobId(null)
     setGameOverDismissed(false)
     setOverlay(null)
+    setScenarioPopupOpen(false)
     shownMissionsRef.current.clear()
   }
 
@@ -244,6 +241,14 @@ export default function App() {
           confirmFocus()
           break
         case 'cancel':
+          if (langMenuOpen) {
+            setLangMenuOpen(false)
+            break
+          }
+          if (scenarioPopupOpen) {
+            setScenarioPopupOpen(false)
+            break
+          }
           if (tutorialOpen && !state.started) {
             dismissTutorial()
             break
@@ -277,7 +282,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen],
   )
 
   useGameInput({ onAction })
@@ -308,7 +313,7 @@ export default function App() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '10px 16px',
+          padding: '6px 12px',
           borderBottom: '1px solid var(--border)',
           gap: 12,
           flexWrap: 'wrap',
@@ -316,82 +321,77 @@ export default function App() {
         }}
       >
         <h1 className="logo">
-          <Crosshair size={22} strokeWidth={2.2} />
+          <Crosshair size={18} strokeWidth={2.2} />
           DroneWars
           <span className="logo-version">v0.2</span>
         </h1>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label
-            style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-            title={t('header.difficultyTitle')}
-          >
-            <span className="micro">{t('header.difficulty')}</span>
-            <select
-              data-focusable
-              value={difficulty}
-              disabled={state.started}
-              onChange={(e) => {
-                const d = e.target.value as Difficulty
-                setDifficulty(d)
-                store.setDifficulty(d)
-              }}
-              style={{ fontSize: 11, padding: '2px 4px' }}
-            >
-              <option value="recruit">Recruit</option>
-              <option value="veteran">Veteran</option>
-              <option value="commander">Commander</option>
-            </select>
-          </label>
-          <input
-            data-focusable
-            type="text"
-            inputMode="numeric"
-            placeholder={t('header.seedPlaceholder')}
-            title={t('header.seedTitle')}
-            value={seedInput}
-            disabled={state.started}
-            onChange={(e) => setSeedInput(e.target.value)}
-            style={{ width: 110, fontSize: 11, padding: '3px 6px' }}
-          />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {!state.started && (
             <button
               data-focusable
               className="btn-primary"
               onClick={() => store.startCampaign()}
+              title={t('banner.scenarioReady')}
             >
-              <Play size={14} /> {t('header.startCampaign')}
+              <Play size={12} /> {t('header.startCampaign')}
             </button>
           )}
-          <button data-focusable onClick={newScenario}>
-            <RotateCcw size={14} /> {t('header.newScenario')}
+          <button data-focusable onClick={() => setScenarioPopupOpen(true)}>
+            <RotateCcw size={12} /> {t('header.newScenario')}
           </button>
           <button data-focusable onClick={openAbout}>
-            <Info size={14} /> {t('header.about')}
+            <Info size={12} /> {t('header.about')}
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
-          {/* Keelevalik – header'i paremas nurgas */}
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}
-            title={t('header.language')}
-          >
-            <Globe size={14} color="var(--text-dim)" />
-            {(['en', 'et'] as const).map((l) => (
-              <button
-                key={l}
-                data-focusable
-                onClick={() => setLang(l)}
-                className="mono"
+          {/* Keelevalik: üks nupp (näitab aktiivset keelt), klikk avab dropdown'i */}
+          <div style={{ position: 'relative' }}>
+            <button
+              data-focusable
+              onClick={() => setLangMenuOpen((v) => !v)}
+              className="mono"
+              style={{ fontSize: 11, padding: '4px 8px', fontWeight: 700 }}
+              title={t('header.language')}
+            >
+              {lang.toUpperCase()}
+            </button>
+            {langMenuOpen && (
+              <div
                 style={{
-                  fontSize: 11,
-                  padding: '3px 7px',
-                  fontWeight: 700,
-                  background: lang === l ? 'var(--amber)' : 'var(--bg-panel-2)',
-                  color: lang === l ? '#14100a' : 'var(--text-dim)',
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  marginTop: 4,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  zIndex: 80,
+                  background: 'var(--bg-panel)',
+                  border: '1px solid var(--border-bright)',
+                  padding: 4,
                 }}
               >
-                {l.toUpperCase()}
-              </button>
-            ))}
+                {(['en', 'et'] as const).map((l) => (
+                  <button
+                    key={l}
+                    data-focusable
+                    onClick={() => {
+                      setLang(l)
+                      setLangMenuOpen(false)
+                    }}
+                    className="mono"
+                    style={{
+                      fontSize: 11,
+                      padding: '4px 10px',
+                      fontWeight: 700,
+                      background: lang === l ? 'var(--amber)' : 'transparent',
+                      color: lang === l ? '#14100a' : 'var(--text)',
+                    }}
+                  >
+                    {l.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -400,7 +400,7 @@ export default function App() {
         style={{
           display: 'flex',
           gap: 4,
-          padding: '6px 16px',
+          padding: '4px 12px',
           borderBottom: '1px solid var(--border)',
           alignItems: 'center',
           flexWrap: 'wrap',
@@ -506,13 +506,6 @@ export default function App() {
           </span>
         </span>
       </nav>
-
-      {!state.started && (
-        <div className="banner banner-amber">
-          <Clock size={15} />
-          <span>{t('banner.scenarioReady')}</span>
-        </div>
-      )}
 
       {(state.retaliation || enemyInbound > 0) && (
         <div
@@ -750,6 +743,14 @@ export default function App() {
         </OverlayPanel>
       )}
 
+      {scenarioPopupOpen && (
+        <NewScenarioPopup
+          initialDifficulty={difficulty}
+          onCreate={createScenario}
+          onClose={() => setScenarioPopupOpen(false)}
+        />
+      )}
+
       {tutorialOpen && !state.started && !state.gameOver && (
         <ObjectivesOverlay
           onStart={() => {
@@ -765,7 +766,7 @@ export default function App() {
       {state.gameOver && !gameOverDismissed && (
         <GameOverOverlay
           state={state}
-          onNewScenario={newScenario}
+          onNewScenario={() => setScenarioPopupOpen(true)}
           onClose={() => setGameOverDismissed(true)}
         />
       )}

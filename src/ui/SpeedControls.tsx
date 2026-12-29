@@ -30,7 +30,7 @@ export function SpeedControls({ state, onSpeed, onTogglePause }: Props) {
           onClick={() => onSpeed(s)}
           className="mono"
           style={{
-            padding: '6px 10px',
+            padding: '4px 8px',
             fontWeight: 700,
             ...(state.speed === s && !state.paused
               ? {
@@ -44,7 +44,7 @@ export function SpeedControls({ state, onSpeed, onTogglePause }: Props) {
           {s}x
         </button>
       ))}
-      <span className="mono" style={{ marginLeft: 12, color: 'var(--blue)', fontSize: 14 }}>
+      <span className="mono" style={{ marginLeft: 8, color: 'var(--blue)', fontSize: 12 }}>
         {gameTimeString(state)}
         {state.paused ? ` ${t('speed.paused')}` : ''}
       </span>

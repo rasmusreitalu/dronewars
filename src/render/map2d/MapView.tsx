@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Map as MapIcon } from 'lucide-react'
 import {
   City,
   FOB,
@@ -854,18 +853,10 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   return (
     <div
       className="panel"
-      style={{ padding: 8, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}
+      style={{ padding: 4, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}
     >
-      <div className="panel-header" style={{ flexShrink: 0 }}>
-        <MapIcon size={13} /> {t('map.title')}
-        <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text-faint)', fontSize: 11 }}>
-          {hover ? `X ${Math.round(hover.x)} · Y ${Math.round(hover.y)} km` : t('map.hoverCoords')} ·{' '}
-          {t('map.seed')} {state.map.seed}
-        </span>
-      </div>
-      {/* Canvas mahub alati nii laiusesse kui kõrgusesse (aspect ratio säilib) –
-          1280×720 ekraanil ei lõika alumist serva enam välja */}
-      <div ref={wrapRef} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {/* Canvas täidab kogu pinna; koordinaadid nõrgalt paremas alanurgas */}
+      <div ref={wrapRef} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
@@ -893,24 +884,23 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           setDragging(false)
         }}
         />
-      </div>
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8, flexShrink: 0 }}>
-        {[
-          { c: 'var(--blue)', label: t('map.legend.city') },
-          { c: 'var(--red)', label: t('map.legend.enemyTarget') },
-          { c: '#ff5252', label: t('map.legend.frontLine') },
-          { c: '#dfe6f5', label: t('map.legend.border') },
-          { c: '#2e7d32', label: t('map.legend.yourFob') },
-          { c: '#8a6d1a', label: t('map.legend.fobBuilding') },
-        ].map((l) => (
-          <span key={l.label} className="micro" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span style={{ display: 'inline-block', width: 8, height: 8, background: l.c }} />
-            {l.label}
-          </span>
-        ))}
-        <span className="micro" style={{ marginLeft: 'auto', color: 'var(--text-faint)' }}>
-          {t('map.hint')}
-        </span>
+        {/* Koordinaadid nõrgalt nähtavad kaardi paremas alanurgas (ainult hover'il) */}
+        {hover && (
+          <div
+            className="mono"
+            style={{
+              position: 'absolute',
+              right: 8,
+              bottom: 6,
+              fontSize: 10,
+              color: 'rgba(223, 230, 245, 0.35)',
+              pointerEvents: 'none',
+              letterSpacing: '0.06em',
+            }}
+          >
+            X {Math.round(hover.x)} · Y {Math.round(hover.y)} km
+          </div>
+        )}
       </div>
     </div>
   )

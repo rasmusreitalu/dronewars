@@ -314,6 +314,17 @@ const EN: Record<string, string> = {
   'err.targetDestroyed': 'Target already destroyed',
   'err.onlyInStock': 'Only {n} in stock',
   'err.noAsset': 'No asset in range & in stock for this target',
+
+  // New scenario popup
+  'newscenario.title': 'New scenario',
+  'newscenario.difficulty': 'Difficulty',
+  'newscenario.seed': 'Seed (optional)',
+  'newscenario.seedHint': 'Same seed = same map. Leave empty for random.',
+  'newscenario.create': 'Create scenario',
+  'newscenario.cancel': 'Cancel',
+  'diff.recruit.desc': 'Grace period (6 min), rarer attacks, weaker retaliation – for learning the ropes.',
+  'diff.veteran.desc': 'Standard difficulty – the intended experience.',
+  'diff.commander.desc': 'Relentless attacks, no grace period – for seasoned commanders.',
 }
 
 const ET: Record<string, string> = {
@@ -595,6 +606,17 @@ const ET: Record<string, string> = {
   'err.targetDestroyed': 'Sihtmärk on juba hävitatud',
   'err.onlyInStock': 'Laos ainult {n}',
   'err.noAsset': 'Selle sihtmärgi jaoks pole ulatuses ja laos olevat vahendit',
+
+  // New scenario popup
+  'newscenario.title': 'Uus stsenaarium',
+  'newscenario.difficulty': 'Raskusaste',
+  'newscenario.seed': 'Seed (valikuline)',
+  'newscenario.seedHint': 'Sama seed = sama kaart. Tühi = juhuslik.',
+  'newscenario.create': 'Loo stsenaarium',
+  'newscenario.cancel': 'Tühista',
+  'diff.recruit.desc': 'Grace-periood (6 min), harvemad rünnakud, nõrgem kättemaks – õppimiseks.',
+  'diff.veteran.desc': 'Standardne raskus – mõeldud kogemus.',
+  'diff.commander.desc': 'Halastamatud rünnakud, grace-perioodita – kogenud komandöridele.',
 }
 
 // --- Sihtmärgi tüüpide ja missiooni olekute sildid ---------------------------
