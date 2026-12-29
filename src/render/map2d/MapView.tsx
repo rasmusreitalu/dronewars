@@ -243,6 +243,30 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const { t } = useI18n()
+
+  // Canvas skaleerub TÄITMA saadaolevat ruumi (aspect ratio 3:2 säilib) – kaart
+  // on peamine interfeiss, mitte pisike kast keset tühja pinda. ResizeObserver
+  // arvutab suurima ristküliku, mis wrapper'isse mahub; elemendi kast = bitmap,
+  // seega pointer-koordinaatide matemaatika jääb korrektseks.
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [cssSize, setCssSize] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const update = () => {
+      const r = el.getBoundingClientRect()
+      if (r.width < 10 || r.height < 10) return
+      const scale = Math.min(r.width / CANVAS_W, r.height / CANVAS_H)
+      setCssSize({
+        w: Math.max(1, Math.floor(CANVAS_W * scale)),
+        h: Math.max(1, Math.floor(CANVAS_H * scale)),
+      })
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const dragRef = useRef<{
     x: number
     y: number
@@ -841,7 +865,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
       </div>
       {/* Canvas mahub alati nii laiusesse kui kõrgusesse (aspect ratio säilib) –
           1280×720 ekraanil ei lõika alumist serva enam välja */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div ref={wrapRef} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
@@ -849,10 +873,10 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
           data-focusable
           tabIndex={0}
           style={{
+            width: cssSize?.w,
+            height: cssSize?.h,
             maxWidth: '100%',
             maxHeight: '100%',
-            width: 'auto',
-            height: 'auto',
             background: '#0b1020',
             cursor: fobPlacementMode ? 'crosshair' : dragging ? 'grabbing' : 'grab',
             touchAction: 'none',
