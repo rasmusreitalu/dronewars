@@ -47,6 +47,7 @@ import { ObjectivesPanel } from './ui/ObjectivesPanel'
 import { CitiesPanel } from './ui/CitiesPanel'
 import { AudioSettingsOverlay } from './ui/AudioSettingsOverlay'
 import { audio } from './audio/audio'
+import { soundsForEvent } from './audio/eventSounds'
 import { translateError, useI18n } from './i18n'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -313,6 +314,46 @@ export default function App() {
   )
 
   useGameInput({ onAction })
+
+  // --- Heli sündmustele -------------------------------------------------------
+  // Engine'i teated on sisemiselt alati EN – mustrid töötavad mõlemas UI keeles.
+  // Dialoogi read mängivad inglise keeles ka ET versioonis (kasutaja otsus).
+  const seenEventsRef = useRef<Set<string>>(new Set())
+  const audioInitRef = useRef(false)
+  useEffect(() => {
+    // Uus stsenaarium (uus store) – nulli jälgimine, et tick'id ei kollideeruks
+    seenEventsRef.current.clear()
+    audioInitRef.current = false
+  }, [store])
+  useEffect(() => {
+    const seen = seenEventsRef.current
+    if (!audioInitRef.current) {
+      // Esimene render: märgi olemasolevad sündmused nähtuks – EI mängi neid
+      // page load'il (heli ainult uutele sündmustele)
+      audioInitRef.current = true
+      for (const e of state.events) seen.add(`${e.tick}|${e.message}`)
+      return
+    }
+    if (seen.size > 400) seen.clear()
+    for (const e of state.events) {
+      const key = `${e.tick}|${e.message}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const s = soundsForEvent(e.message)
+      if (s?.sfx) audio.playSfx(s.sfx)
+      if (s?.dialogue) audio.playDialogue(s.dialogue)
+    }
+  }, [state.events])
+
+  // UI kliki heli (kõik nupud) – gated sfxOn sees playSfx sees
+  useEffect(() => {
+    const onClick = (ev: MouseEvent) => {
+      const el = (ev.target as HTMLElement | null)?.closest?.('button')
+      if (el) audio.playSfx('/audio/sfx-click.mp3')
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
 
   // Sisendid, mis ei lähe action'ite kaudu – lähtestavad auto-pausi taimeri
   useEffect(() => {

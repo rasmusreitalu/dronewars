@@ -41,7 +41,8 @@ async function api(path, options = {}) {
   return res
 }
 
-// --- Dialoogi read (EN + ET) -------------------------------------------------
+// --- Dialoogi read (AINULT EN – kasutaja otsus: ElevenLabs'i eesti keel ei
+// kõla hästi, inglise hääled mängivad mõlemas UI keeleversioonis) -------------
 const DIALOGUE = {
   en: {
     'mission-launched': 'Mission launched.',
@@ -52,16 +53,6 @@ const DIALOGUE = {
     'enemy-fob-detected': 'Enemy F O B detected!',
     victory: 'Victory. Every enemy target destroyed.',
     defeat: 'Defeat. All cities lost.',
-  },
-  et: {
-    'mission-launched': 'Missioon käivitatud.',
-    'target-destroyed': 'Sihtmärk hävitatud.',
-    'city-under-attack': 'Linn on rünnaku all!',
-    'city-lost': 'Linn kaotatud.',
-    'fob-operational': 'Eesmine tugipunkt on töövalmis.',
-    'enemy-fob-detected': 'Vaenlase tugipunkt tuvastatud!',
-    victory: 'Võit. Kõik vaenlase objektid on hävitatud.',
-    defeat: 'Kaotus. Kõik linnad on kaotatud.',
   },
 }
 
@@ -131,21 +122,17 @@ const [cmd] = process.argv.slice(2)
 if (cmd === 'voices') {
   await listVoices()
 } else if (cmd === 'sample') {
-  console.log('Generating samples: 1 line per voice (EN + ET) + all 4 sfx…')
+  console.log('Generating samples: 1 line per voice (EN) + all 4 sfx…')
   await tts(DIALOGUE.en['mission-launched'], VOICES.officer, 'sample-en-officer.mp3')
-  await tts(DIALOGUE.et['mission-launched'], VOICES.officer, 'sample-et-officer.mp3')
   await tts(DIALOGUE.en['city-under-attack'], VOICES.control, 'sample-en-control.mp3')
-  await tts(DIALOGUE.et['city-under-attack'], VOICES.control, 'sample-et-control.mp3')
   for (const [name, prompt] of Object.entries(SFX)) {
     await sfx(prompt, `${name}.mp3`)
   }
   console.log('Samples done – listen in dev build, then run: node scripts/generate-audio.mjs all')
 } else if (cmd === 'all') {
-  console.log(`Generating all dialogue (model: ${MODEL_TTS}) + sfx…`)
-  for (const lang of ['en', 'et']) {
-    for (const [name, text] of Object.entries(DIALOGUE[lang])) {
-      await tts(text, VOICES[LINE_ROLE[name]], `dlg-${lang}-${name}.mp3`)
-    }
+  console.log(`Generating all EN dialogue (model: ${MODEL_TTS}) + sfx…`)
+  for (const [name, text] of Object.entries(DIALOGUE.en)) {
+    await tts(text, VOICES[LINE_ROLE[name]], `dlg-en-${name}.mp3`)
   }
   for (const [name, prompt] of Object.entries(SFX)) {
     const file = `${name}.mp3`
