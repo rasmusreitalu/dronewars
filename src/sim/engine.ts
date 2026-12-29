@@ -149,6 +149,7 @@ export const TUNING = {
   enemyFobBuildTicks: ENEMY_FOB_BUILD_TICKS, // vaenlase FOB ehitusaeg
   adBuildTicks: AD_BUILD_TICKS, // AD patarei ehitusaeg
   frontShiftMax: 1000, // rinde nihke lagi idas (oli 600 – tõstetud, et FOB-id saaksid lõppmängus kaasa liikuda)
+  fobMaxDistFromFront: 400, // FOB max kaugus rindest idas (700 proovitud A/B-ga – ei parandanud, sügavamad FOB-id tõmbavad rohkem vaenlase tuld)
 }
 
 /** Rindejoone nihke piirid (km). 600 on lagi, MITTE võidutingimus –
@@ -739,8 +740,8 @@ function validateFOBSpot(
 ): { ok: boolean; error?: string } {
   const fx = frontX(state.map.front, y, state.frontShift)
   if (x <= fx) return { ok: false, error: 'FOB must be east of the front line (occupied territory)' }
-  if (x - fx > FOB_MAX_DIST_FROM_FRONT)
-    return { ok: false, error: `Too far forward (max ${FOB_MAX_DIST_FROM_FRONT} km east of the front)` }
+  if (x - fx > TUNING.fobMaxDistFromFront)
+    return { ok: false, error: `Too far forward (max ${TUNING.fobMaxDistFromFront} km east of the front)` }
   const pos = { x, y }
   for (const f of state.fobs) {
     if (f.id === excludeFobId || f.destroyed) continue

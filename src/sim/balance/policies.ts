@@ -1,9 +1,9 @@
 import {
-  FOB_MAX_DIST_FROM_FRONT,
   FRONT_GAIN,
   MAX_AD_LEVEL,
   MAX_REPAIR_BOOSTS,
   MAX_RESEARCH_LEVEL,
+  TUNING,
   type GameState,
   type ResearchBranch,
   type Target,
@@ -53,13 +53,14 @@ function bestAsset(s: GameState, dist: number, lanceReserve = 0) {
     .sort((a, b) => b.payload - a.payload)[0]
 }
 
-/** Proovi FOB-i paigutada rinde ette (~200 km idas); valideerimine engine'is. */
+/** Proovi FOB-i paigutada rinde ette; mida lõdvem ahel, seda sügavamale proovib. */
 function tryPlaceFOB(s: GameState): boolean {
+  const leash = TUNING.fobMaxDistFromFront
   const ys = [500, 800, 1000, 1200, 1500]
   for (const y of ys) {
     const fx = frontX(s.map.front, y, s.frontShift)
-    for (const dx of [200, 300, 150, 350]) {
-      const x = fx + Math.min(dx, FOB_MAX_DIST_FROM_FRONT - 10)
+    for (const dx of [250, 400, 550, 680, 300, 150]) {
+      const x = fx + Math.min(dx, leash - 10)
       if (placeFOB(s, x, y).ok) return true
     }
   }
@@ -193,7 +194,7 @@ const expert: Policy = {
       })
       if (behind) {
         const fx = frontX(s.map.front, behind.pos.y, s.frontShift)
-        relocateFOB(s, behind.id, fx + 200, behind.pos.y)
+        relocateFOB(s, behind.id, fx + Math.min(400, TUNING.fobMaxDistFromFront - 10), behind.pos.y)
       }
     }
     // 4. Vaenlase FOB snipe: TOP prioriteet (kasutaja doktriin: FOB-id esmalt,

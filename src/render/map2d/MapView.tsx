@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   City,
   FOB,
-  FOB_MAX_DIST_FROM_FRONT,
   GameState,
   Target,
+  TUNING,
   WORLD_H,
   WORLD_W,
   borderX,
@@ -432,7 +432,7 @@ export function MapView({ state, alpha, selectedTargetId, selectedCityId, select
         else ctx.lineTo(p.x, p.y)
       }
       for (let y = WORLD_H; y >= 0; y -= 20) {
-        const p = worldToScreen(frontX(map.front, y, state.frontShift) + FOB_MAX_DIST_FROM_FRONT, y)
+        const p = worldToScreen(frontX(map.front, y, state.frontShift) + TUNING.fobMaxDistFromFront, y)
         ctx.lineTo(p.x, p.y)
       }
       ctx.closePath()
