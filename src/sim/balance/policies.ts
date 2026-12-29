@@ -83,7 +83,7 @@ const novice: Policy = {
   label: 'Novice (understands basics, slow, no FOBs/research/overload)',
   interval: 60,
   step(s) {
-    const r = () => nextRandom(s.rng)
+    const r = () => nextRandom(s.botRng) // DW11: oma RNG, ei tarbi simulatsiooni RNG-d
     // Remont: ainult kriitiliselt pihta saanud linn ja pooled korrad "unustab"
     const hurt = s.cities
       .filter((c) => !c.destroyed && c.hp < c.maxHp * 0.4 && !c.repairBoost)
@@ -204,7 +204,7 @@ const expert: Policy = {
     // ülejäänud sihtmärgid ootavad). Niipea kui FOB ilmub, võta kohe maha
     // MASSIIVSE paketiga – AA ei jõua ülekoormust alla tulistada. Eelista
     // kiireimat vahendit (lance: vähem aega AA tsoonis = vähem kaotusi).
-    const efobs = enemyFobs(s)
+    const efobs = enemyFobs(s).filter((t) => !busyTargets(s).has(t.id)) // DW01: ära ründa FOB-i, mille pihta on juba missioon teel
     if (efobs.length > 0) {
       const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
       const d = routeDistance(s, tgt)
@@ -301,7 +301,7 @@ const turtle: Policy = {
         }
       }
     }
-    const efobs = enemyFobs(s)
+    const efobs = enemyFobs(s).filter((t) => !busyTargets(s).has(t.id)) // DW01: ära ründa FOB-i, mille pihta on juba missioon teel
     if (efobs.length > 0) {
       const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
       const d = routeDistance(s, tgt)
@@ -347,7 +347,7 @@ const techLance: Policy = {
   step(s) {
     // 1. Vaenlase FOB snipe: need-based pakett (payload 0 juures on vaja 3,
     //    max payload juures 2) – reservi EI hoita, snipe on reservi mõte
-    const efobs = enemyFobs(s)
+    const efobs = enemyFobs(s).filter((t) => !busyTargets(s).has(t.id)) // DW01: ära ründa FOB-i, mille pihta on juba missioon teel
     if (efobs.length > 0) {
       const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
       const lance = s.droneTypes.find((dt) => dt.id === 'lance')
@@ -455,7 +455,7 @@ const shrikeRush: Policy = {
     }
     // 3. Vaenlase FOB snipe massiivse shrike-paketiga (kui ulatuses) –
     //    alles siis, kui päris pakett on kogunenud (mitte 1-2 drooni kaupa)
-    const efobs = enemyFobs(s)
+    const efobs = enemyFobs(s).filter((t) => !busyTargets(s).has(t.id)) // DW01: ära ründa FOB-i, mille pihta on juba missioon teel
     if (efobs.length > 0) {
       const shrike = s.droneTypes.find((dt) => dt.id === 'shrike')!
       const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
@@ -498,7 +498,7 @@ const speedRaider: Policy = {
   step(s) {
     // 1. Vaenlase FOB snipe: need-based pakett (mitte fikseeritud 2 –
     //    payload 0 juures 2 lance'i ei tapa 150 HP FOB-i)
-    const efobs = enemyFobs(s)
+    const efobs = enemyFobs(s).filter((t) => !busyTargets(s).has(t.id)) // DW01: ära ründa FOB-i, mille pihta on juba missioon teel
     if (efobs.length > 0) {
       const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
       const lance = s.droneTypes.find((dt) => dt.id === 'lance')
@@ -544,7 +544,7 @@ const speedRaider: Policy = {
         d: routeDistance(s, t),
         need: Math.max(1, Math.ceil(t.hp / lance.payload)),
       }))
-      .filter((x) => x.d <= lance.range && x.need <= stock0 && stock0 >= 2)
+      .filter((x) => x.d <= lance.range && x.need <= Math.min(stock0, 3) && stock0 >= 2) // DW12: filter arvestab launch cap'iga (3)
       .sort((a, b) => (EXPERT_PRIO[b.t.kind] ?? 0) - (EXPERT_PRIO[a.t.kind] ?? 0) || a.t.hp - b.t.hp)
     for (const { t, need } of cands) {
       const stock = s.assets['lance'] ?? 0

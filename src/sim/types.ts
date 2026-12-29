@@ -145,6 +145,9 @@ export interface FOB {
 export interface GameState {
   tick: number
   rng: { s: number }
+  /** Testmängijate (policy'de) oma RNG – eraldi simulatsiooni RNG-st (DW11).
+   *  Et bot'i otsused ei muudaks vaenlase juhuslikkust. */
+  botRng: { s: number }
   map: GameMap
   cities: City[]
   targets: Target[]

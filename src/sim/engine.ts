@@ -233,6 +233,7 @@ export function createInitialState(seed: number = 42, difficulty: Difficulty = '
   return {
     tick: 0,
     rng: createRng(seed),
+    botRng: createRng((seed ^ 0x9e3779b9) >>> 0), // DW11: bot'i oma RNG, sõltumatu sim RNG-st
     map,
     cities,
     targets,
