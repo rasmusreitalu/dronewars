@@ -169,23 +169,28 @@ const expert: Policy = {
         relocateFOB(s, behind.id, fx + 200, behind.pos.y)
       }
     }
-    // 4. Vaenlase FOB snipe: lance-reserv hoiab ≥2; FOB ilmumisel võta kohe maha
+    // 4. Vaenlase FOB snipe: TOP prioriteet (kasutaja doktriin: FOB-id esmalt,
+    // ülejäänud sihtmärgid ootavad). Niipea kui FOB ilmub, võta kohe maha
+    // MASSIIVSE paketiga – AA ei jõua ülekoormust alla tulistada. Eelista
+    // kiireimat vahendit (lance: vähem aega AA tsoonis = vähem kaotusi).
     const efobs = enemyFobs(s)
     if (efobs.length > 0) {
-      const lance = s.droneTypes.find((d) => d.id === 'lance')
-      const stock = s.assets['lance'] ?? 0
-      if (lance && stock >= 2) {
-        const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
-        if (routeDistance(s, tgt) <= lance.range) {
-          launchMission(s, tgt.id, 'lance', Math.min(3, stock))
-          return // snipe on prioriteet – sel sammul rohkem ei tee
-        }
+      const tgt = [...efobs].sort((a, b) => routeDistance(s, a) - routeDistance(s, b))[0]
+      const d = routeDistance(s, tgt)
+      const options = s.droneTypes
+        .filter((dt) => d <= dt.range && (s.assets[dt.id] ?? 0) > 0)
+        .sort((a, b) => b.speed - a.speed)
+      const dt = options[0]
+      if (dt) {
+        const stock = s.assets[dt.id] ?? 0
+        const need = Math.ceil(tgt.hp / dt.payload)
+        const count = Math.min(stock, Math.max(need * 3, 6)) // massiivne ülekoormus
+        if (count >= 1 && launchMission(s, tgt.id, dt.id, count).ok) return // snipe on prioriteet
       }
     }
-    // 5. Tavalised löögid prioriteedi järjekorras; lance'i ei kulutata alla reservi 2.
-    // Vahendi valik: rohkeima varuga sobiv tüüp (väldib olukorda, kus üks tüüp
-    // ummistab ühise varude lagi ja peatab kogu tootmise). Paketi suurus = täpselt
-    // nii palju, kui sihtmärgi mahavõtmiseks vaja (mitte kunstlik lagi).
+    // 5. Tavalised löögid prioriteedi järjekorras; lance-reserv (≥2) hoitakse
+    // FOB-snipe jaoks. Pakett = massiivne ülekoormus (3x vajalik + miinimum 6),
+    // mitte täpne miinimum – attrition sööb miinimumpaketi teel ära.
     const busy = busyTargets(s)
     const cands = s.targets
       .filter((t) => !t.destroyed && !busy.has(t.id))
@@ -200,7 +205,7 @@ const expert: Policy = {
       const stock = s.assets[dt.id] ?? 0
       const reserve = dt.id === 'lance' ? 2 : 0
       const need = Math.ceil(t.hp / dt.payload)
-      const count = Math.min(stock - reserve, Math.max(1, need))
+      const count = Math.min(stock - reserve, Math.max(need * 3, 6))
       if (count >= 1 && launchMission(s, t.id, dt.id, count).ok) break
     }
     // 6. R&D: kui vaba, võta järgmine järjekorras
