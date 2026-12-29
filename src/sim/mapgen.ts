@@ -270,12 +270,34 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
 
   // Garanteeritud rindelähedane paar (~450 km, Shrike'i ulatuses): alati
   // vähemalt üks sihtmärk, millele ulatub ka lühima ulatusega vahend.
-  const y0 = range(rng, 250, WORLD_H - 250)
-  const fx0 = frontX(front, y0)
-  cities[0].pos = { x: fx0 - 250, y: y0 }
-  targets[0].pos = { x: fx0 + 200, y: y0 }
-  targets[0].zone.x = targets[0].pos.x
-  targets[0].zone.y = targets[0].pos.y
+  // DW14: uus asukoht peab läbima spacing kontrolli teiste sihtmärkide/linnade suhtes –
+  // proovi erinevaid y0 väärtusi, kuni leiab konfliktivaba koha.
+  let starterPlaced = false
+  for (let attempt = 0; attempt < 300 && !starterPlaced; attempt++) {
+    const y0 = range(rng, 250, WORLD_H - 250)
+    const fx0 = frontX(front, y0)
+    const newCityPos = { x: fx0 - 250, y: y0 }
+    const newTargetPos = { x: fx0 + 200, y: y0 }
+
+    // Sihtmärk peab olema ≥175 km teistest sihtmärkidest
+    const targetOk = targets
+      .slice(1)
+      .every((t) => Math.hypot(t.pos.x - newTargetPos.x, t.pos.y - newTargetPos.y) >= 175)
+    // Linn peab olema ≥225 km teistest linnadest
+    const cityOk = cities
+      .slice(1)
+      .every((c) => Math.hypot(c.pos.x - newCityPos.x, c.pos.y - newCityPos.y) >= 225)
+
+    if (targetOk && cityOk) {
+      cities[0].pos = newCityPos
+      targets[0].pos = newTargetPos
+      targets[0].zone.x = newTargetPos.x
+      targets[0].zone.y = newTargetPos.y
+      starterPlaced = true
+    }
+  }
+  // Kui sobivat kohta ei leitud (väga ebatõenäoline), jäävad algsed asukohad,
+  // mis läbisid juba peatsükli spacing kontrolli.
 
   return { map, cities, targets }
 }
