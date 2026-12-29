@@ -222,11 +222,23 @@ export function maxFobs(state: GameState): number {
 export const ENEMY_TIER_TICKS = 3600 // iga 6 min mänguaega
 export const ENEMY_TIER_MAX = 5
 
+// --- Risk exposure cache (REVIEW-002 Phase A) ---------------------------------
+// Declared early because createInitialState() calls clearExposureCache().
+// The spatial integral is INDEPENDENT of drone type — computed once per
+// route/zone-state, reused for all drone types and renders.
+const exposureCache = new Map<string, number>()
+
+/** Clear the exposure cache (campaign reset, new game). */
+export function clearExposureCache(): void {
+  exposureCache.clear()
+}
+
 // ---------------------------------------------------------------------------
 // Oleku loomine
 // ---------------------------------------------------------------------------
 
 export function createInitialState(seed: number = 42, difficulty: Difficulty = 'veteran'): GameState {
+  clearExposureCache() // REVIEW-002: campaign reset invalidates exposure cache
   const { map, cities, targets } = generateWorld(seed)
   for (const c of cities) c.adLevel = TUNING.startingAdLevel // stardi-AD (TUNING kaudu A/B-itav)
   const droneTypes = DRONE_TYPES.map((d) => ({ ...d }))
@@ -343,54 +355,147 @@ function buildRoute(state: GameState, target: Target): { route: Vec2[]; cum: num
   return { route, cum, length: cum[cum.length - 1] }
 }
 
+// --- Risk estimation (REVIEW-002 Phase A+B) -----------------------------------
+
 /**
- * Hinda riski: simuleeri attritsiooni TÄPSELT nagu engine teeb – tick'i kaupa
- * mööda route'i drooni kiirusega, akumuleerides lossChanceAccum nagu päris sim.
- * Kasutab AINULT mängijale teadaolevat luuret (intel), mitte tõelist tugevust.
- * Tagastab eeldatava en-route kaotuse tõenäosuse ühe drooni kohta (0..1).
- * (DW02: varem võttis max tsooni tugevuse + terminali, ignoreerides kiirust –
- *  tulemus oli 100% risk, kuigi tegelikult jõudsid kõik droonid kohale.)
+ * Lightweight hash of all state affecting route exposure.
+ * Covers: launch points (cities+FOBs), target position, all zone states, all intel.
+ * GameState is mutated in place, so object identity cannot be used for caching.
  */
-export function estimateRisk(state: GameState, target: Target, droneType: DroneType): number {
-  if (target.destroyed) return 0
-  const { route, cum, length } = buildRoute(state, target)
-
-  // Simuleeri tick'i kaupa täpselt nagu engine'i missioonitsükkel:
-  // iga tick liigub droon dt.speed km ja akumuleerib AA tsoonides lossChance.
-  let accum = 0
-  let flown = 0
-  const speed = droneType.speed
-  let guard = 0
-  while (flown < length && guard < 50000) {
-    const pos = pointAtRoute(route, cum, flown)
-    for (const t of state.targets) {
-      if (t.destroyed || t.zone.strength <= 0) continue
-      const d = dist(pos, { x: t.zone.x, y: t.zone.y })
-      if (d < t.zone.radius) {
-        // Kasuta AINULT mängijale teadaolevat infot (intel confidence-ga kaalutud)
-        const knownStrength = t.intel.knownAirDefense * t.intel.confidence
-        accum += knownStrength * (1 - d / t.zone.radius) * AA_ATTRITION_PER_TICK
-      }
-    }
-    flown += speed
-    guard++
+function exposureCacheKey(state: GameState, target: Target): string {
+  let h = 0
+  const mix = (v: number) => {
+    h = (h * 31 + Math.round(v * 1000)) | 0
   }
-
-  // En-route kaotuse tõenäosus: accum ≥ 1 tähendab, et vähemalt üks droon
-  // läheb eeldatavasti kaotsi. Cap 1 juures (100%).
-  return Math.min(1, accum)
+  mix(state.map.seed)
+  for (const c of state.cities) {
+    mix(c.destroyed ? 1 : 0)
+    mix(c.pos.x)
+    mix(c.pos.y)
+  }
+  for (const f of state.fobs) {
+    mix(f.destroyed ? 1 : 0)
+    mix(f.constructionTicks > 0 ? 1 : 0)
+    mix(f.pos.x)
+    mix(f.pos.y)
+  }
+  mix(target.pos.x)
+  mix(target.pos.y)
+  for (const t of state.targets) {
+    mix(t.destroyed ? 1 : 0)
+    mix(t.zone.x)
+    mix(t.zone.y)
+    mix(t.zone.radius)
+    mix(t.zone.strength)
+    mix(t.intel.knownAirDefense)
+    mix(t.intel.confidence)
+  }
+  return `${target.id}:${h}`
 }
 
-/** Planeeri missioon: tagasta kaugus, ETA tick'ides ja riskihinnang. */
+/**
+ * Compute the spatial exposure integral along the route:
+ *   ∫ sum_over_zones knownStrength * (1 - d/radius) ds
+ * INDEPENDENT of drone type. Sampled at fixed 10 km spatial intervals
+ * (decoupled from drone speed — the key REVIEW-002 Phase A optimization).
+ * Uses only player-known intel (fog of war preserved). Cached.
+ */
+function computeSpatialExposure(state: GameState, target: Target): number {
+  const key = exposureCacheKey(state, target)
+  const cached = exposureCache.get(key)
+  if (cached !== undefined) return cached
+
+  const { route, cum, length } = buildRoute(state, target)
+  const SAMPLE_STEP = 10 // km — fixed spatial sampling
+  const steps = Math.max(1, Math.ceil(length / SAMPLE_STEP))
+  const actualStep = length / steps
+  let integral = 0
+
+  for (let i = 0; i <= steps; i++) {
+    const d = Math.min(i * actualStep, length)
+    const pos = pointAtRoute(route, cum, d)
+    let zoneSum = 0
+    for (const t of state.targets) {
+      if (t.destroyed || t.zone.strength <= 0) continue
+      const dx = pos.x - t.zone.x
+      const dy = pos.y - t.zone.y
+      const d2 = Math.sqrt(dx * dx + dy * dy)
+      if (d2 < t.zone.radius) {
+        const knownStrength = t.intel.knownAirDefense * t.intel.confidence
+        zoneSum += knownStrength * (1 - d2 / t.zone.radius)
+      }
+    }
+    integral += zoneSum * actualStep
+  }
+
+  // Bound cache size to prevent unbounded growth across long sessions
+  if (exposureCache.size > 500) exposureCache.clear()
+  exposureCache.set(key, integral)
+  return integral
+}
+
+/**
+ * Expected en-route losses for one drone (REVIEW-002 Phase B semantics).
+ * Returns the expected NUMBER of drones lost en route — a deterministic
+ * exposure counter, NOT a probability. The engine removes one drone each
+ * time the accumulated counter reaches 1, so the counter value equals the
+ * expected loss count. Can exceed 1 for long routes through strong AA.
+ * Uses only player-known intel.
+ */
+export function estimateEnRouteLosses(
+  state: GameState,
+  target: Target,
+  droneType: DroneType,
+): number {
+  if (target.destroyed) return 0
+  const spatialIntegral = computeSpatialExposure(state, target)
+  // accum = ATTRITION * spatialIntegral / speed
+  // (slower drones spend more ticks in each zone → more exposure)
+  return (AA_ATTRITION_PER_TICK * spatialIntegral) / droneType.speed
+}
+
+/**
+ * Terminal interception probability per drone (REVIEW-002 Phase B).
+ * This IS a true probability — the engine rolls nextRandom() < adChance
+ * independently for each drone at the target. Uses only player-known intel.
+ */
+export function estimateTerminalRisk(state: GameState, target: Target): number {
+  if (target.destroyed) return 0
+  return Math.min(0.95, target.intel.knownAirDefense * target.intel.confidence)
+}
+
+/**
+ * Legacy estimateRisk — backward-compatible wrapper.
+ * Returns min(1, expected en-route losses) as a 0..1 exposure index.
+ * @deprecated UI should use estimateEnRouteLosses + estimateTerminalRisk.
+ */
+export function estimateRisk(state: GameState, target: Target, droneType: DroneType): number {
+  return Math.min(1, estimateEnRouteLosses(state, target, droneType))
+}
+
+/** Planeeri missioon: kaugus, ETA, en-route kaotused ja terminali risk. */
 export function planMission(
   state: GameState,
   target: Target,
   droneType: DroneType,
-): { distance: number; etaTicks: number; risk: number } {
+): {
+  distance: number
+  etaTicks: number
+  risk: number
+  enRouteLosses: number
+  terminalRisk: number
+} {
   const { length } = buildRoute(state, target)
-  const etaTicks = Math.ceil(length / droneType.speed) // speed = km per tick
-  const risk = estimateRisk(state, target, droneType)
-  return { distance: length, etaTicks, risk }
+  const etaTicks = Math.ceil(length / droneType.speed)
+  const enRouteLosses = estimateEnRouteLosses(state, target, droneType)
+  const terminalRisk = estimateTerminalRisk(state, target)
+  return {
+    distance: length,
+    etaTicks,
+    risk: Math.min(1, enRouteLosses), // legacy 0..1 exposure index
+    enRouteLosses,
+    terminalRisk,
+  }
 }
 
 /** Kergekaaluline teekonna pikkus (ilma riskianalüüsita) – nimekirjade sorteerimiseks. */

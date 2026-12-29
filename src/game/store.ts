@@ -76,35 +76,44 @@ export class GameStore {
   }
 
   // Kutsutakse igast animation frame'ist; akumuleerib aega ja teeb fixed-step tikke.
-  // Kiirendus = dt * speed. Paus = tick'e EI tehta – ka tootmine, luure ja
-  // missioonid seisavad, sest need kõik käivad tick'i sees.
+  // Kiirendus = dt * speed. Paus = tick'e EI tehta.
+  // REVIEW-002 A3: EI emiteeri iga frame'i järel, kui midagi ei muutu
+  // (paus, game over, pre-game). Kasutaja tegevused emiteerivad otse
+  // store meetodite kaudu (abort, launch, togglePause jne).
   advance(dtMs: number): void {
     if (this.state.gameOver) {
-      // Kampaania on lõppenud – sim on külmunud, pangas aega ei kogune
+      // Kampaania lõppenud — sim külmunud. Game over'i üleminek emiteeriti
+      // juba tick'i poolt, mis selle põhjustas. Ära emiteeri iga frame'i järel.
+      return
+    }
+    if (!this.state.started) {
+      // Enne Start campaign'i: sim ei jookse, alpha ei muutu.
+      // Kasutaja tegevused (valikud, FOB jne) emiteerivad otse.
+      return
+    }
+    if (this.state.paused) {
+      // Paus: tick'e ei tehta, alpha püsib 0. Kasutaja tegevused
+      // (abort, launch, selection) emiteerivad otse oma meetodite kaudu,
+      // seega pausil käsud värskendavad kaarti koheselt (DW06 säilib).
+      return
+    }
+    // Aktiivne mäng: auto-paus kontroll + tick'id + interpolatsioon
+    if (performance.now() - this.lastInteraction > AUTO_PAUSE_MS) {
+      this.state.paused = true
       this.acc = 0
       this.alpha = 0
+      addEvent(this.state, 'AUTO-PAUSE: no user input for 60 s – simulation frozen')
       this.emit()
       return
     }
-    if (this.state.started && !this.state.paused) {
-      // Auto-paus: kasutaja pole AUTO_PAUSE_MS jooksul ühtegi sisendit andnud
-      if (performance.now() - this.lastInteraction > AUTO_PAUSE_MS) {
-        this.state.paused = true
-        this.acc = 0
-        this.alpha = 0
-        addEvent(this.state, 'AUTO-PAUSE: no user input for 60 s – simulation frozen')
-        this.emit()
-        return
-      }
-      this.acc += dtMs * this.state.speed
-      let guard = 0
-      while (!this.state.paused && this.acc >= SIM_TICK_MS && guard < 2000) {
-        tick(this.state)
-        this.acc -= SIM_TICK_MS
-        guard++
-      }
-      this.alpha = this.acc / SIM_TICK_MS
+    this.acc += dtMs * this.state.speed
+    let guard = 0
+    while (!this.state.paused && this.acc >= SIM_TICK_MS && guard < 2000) {
+      tick(this.state)
+      this.acc -= SIM_TICK_MS
+      guard++
     }
+    this.alpha = this.acc / SIM_TICK_MS
     this.emit()
   }
 
