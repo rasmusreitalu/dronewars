@@ -3,7 +3,7 @@ import { memo, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { VideoOff } from 'lucide-react'
 import { Target } from '../../sim'
-import { KIND_LABEL, pickAckLine, pickDestructionLine, useI18n } from '../../i18n'
+import { KIND_LABEL, pickAckLine, pickCityAckLine, pickCityLossLine, pickDestructionLine, useI18n } from '../../i18n'
 
 // ---------------------------------------------------------------------------
 // DESTRUCTION SCENE (owner'i soov): kuvatakse AINULT siis, kui vaenlase
@@ -23,7 +23,9 @@ import { KIND_LABEL, pickAckLine, pickDestructionLine, useI18n } from '../../i18
 // ---------------------------------------------------------------------------
 
 interface Props {
-  target: Target
+  target?: Target
+  /** City mode: oma linna kaotus vaenlase kätte — sombrne toon, oma video. */
+  city?: { id: string; name: string }
   onClose: () => void
   onDisable: () => void
 }
@@ -311,23 +313,31 @@ function GenericSceneContent({ smokeTexture }: { smokeTexture: THREE.Texture }) 
 // memo: mäng on animatsiooni ajal pausil, aga kasutaja tegevused võivad siiski
 // emiteerida — memo + stabiilsed callback'id hoiavad alam puu renderdamast
 // uuesti (jõnksutamise vältimine).
-export const DestructionScene = memo(function DestructionScene({ target, onClose, onDisable }: Props) {
+export const DestructionScene = memo(function DestructionScene({ target, city, onClose, onDisable }: Props) {
   const { t, lang } = useI18n()
-  const kindLabel = KIND_LABEL[lang][target.kind]
+  const cityMode = !!city
+  const kindLabel = target ? KIND_LABEL[lang][target.kind] : ''
   // Rändom tekstid valitakse ÜKS kord akna avanemisel
   const { line, ack } = useMemo(() => {
     const r1 = Math.random()
     const r2 = Math.random()
-    return { line: pickDestructionLine(lang, target.kind, r1), ack: pickAckLine(lang, r2) }
+    if (city) {
+      return { line: pickCityLossLine(lang, city.name, r1), ack: pickCityAckLine(lang, r2) }
+    }
+    return { line: pickDestructionLine(lang, target!.kind, r1), ack: pickAckLine(lang, r2) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const smokeTexture = useMemo(() => makeSmokeTexture(), [])
-  const videoSrc = CINEMATICS[target.kind]
+  const videoSrc = cityMode ? '/cinematics/city-destroyed.mp4' : target ? CINEMATICS[target.kind] : undefined
+  const headerName = city ? city.name : target?.name ?? ''
+  const headerKind = cityMode ? '' : kindLabel
+  const modalKey = city ? city.id : target?.id
 
   return (
     <div
       data-modal
       data-destruction-modal
+      {...(cityMode ? { 'data-destr-city': 'true' } : {})}
       style={{
         position: 'fixed',
         inset: 0,
@@ -361,7 +371,8 @@ export const DestructionScene = memo(function DestructionScene({ target, onClose
       {/* Üleval: rändom hävitusteade */}
       <div style={{ textAlign: 'center', padding: '18px 16px 6px' }}>
         <div className="micro" style={{ color: 'var(--red)', letterSpacing: '0.2em' }}>
-          {t('destr.destroyedLabel')} — {target.name} <span style={{ color: 'var(--text-dim)' }}>({kindLabel})</span>
+          {cityMode ? t('destr.cityLostLabel') : t('destr.destroyedLabel')} — {headerName}{' '}
+          {headerKind ? <span style={{ color: 'var(--text-dim)' }}>({headerKind})</span> : null}
         </div>
         <div
           data-destr-line
@@ -381,7 +392,7 @@ export const DestructionScene = memo(function DestructionScene({ target, onClose
       <div style={{ flex: 1, position: 'relative', minHeight: 0, background: '#0a0f18' }}>
         {videoSrc ? (
           <video
-            key={target.id}
+            key={modalKey}
             data-destr-video
             src={videoSrc}
             autoPlay

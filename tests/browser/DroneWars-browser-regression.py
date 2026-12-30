@@ -28,7 +28,8 @@ Coverage (REVIEW-002C owner acceptance list):
   5. Invalid fractional quantities are rejected.
   6. Map remains visible at supported small resolutions.
   7. Automatic 3D attack view remains disabled.
-  8. New Scenario works after defeat.
+  8. New Scenario works after defeat (city loss modals are acked first —
+     they appear BEFORE the game over screen by owner decision).
   9. FOB placement/relocation cancellation behaviour remains valid. (NEW 002C)
  10. Risk UI shows honest estimate labels, never false certainty.   (NEW 002C)
  11. Destruction animation modal appears on target destruction with
@@ -230,6 +231,23 @@ def run(page, url):
         for (const c of window.__dwState().cities) { c.hp=0; c.destroyed=true }
         window.__dwStore.advance(100);
     }""")
+    # City loss modalid ilmuvad ENNE game over ekraani — kinnita need kõik ära
+    city_modal_seen = False
+    city_line = ''
+    city_video_ok = False
+    for _ in range(14):
+        page.wait_for_timeout(300)
+        if page.locator('[data-destruction-modal]').count() == 0:
+            break
+        if page.locator('[data-destr-city]').count() > 0:
+            city_modal_seen = True
+            city_line = page.locator('[data-destr-line]').inner_text()
+            v = page.locator('[data-destr-video]')
+            city_video_ok = v.count() == 1 and 'city-destroyed.mp4' in (v.get_attribute('src') or '')
+        page.locator('[data-destr-ack]').click()
+    check('8a. Linna kaotuse modal ENNE game over ekraani (city video + tekst)',
+          city_modal_seen and city_video_ok and bool(city_line.strip()),
+          (city_modal_seen, city_video_ok, city_line))
     page.locator('[data-modal] button.btn-primary').filter(has_text='New scenario').click()
     create = page.locator('[data-modal] input[type="text"]').locator('xpath=ancestor::*[@data-modal][1]').locator('button.btn-primary')
     visible = create.evaluate("""el => {

@@ -129,8 +129,9 @@ export default function App() {
   // kõik mängija põhjustatud). Järjekord mitme samaaegse hävituse jaoks.
   // Välja lülitatav akna paremast ülanurgast VÕI seadete popup'ist.
   const animationsEnabled = useAnimationsEnabled()
-  const [destructionQueue, setDestructionQueue] = useState<string[]>([])
+  const [destructionQueue, setDestructionQueue] = useState<{ type: 'target' | 'city'; id: string }[]>([])
   const seenDestroyedRef = useRef<Set<string>>(new Set())
+  const seenCitiesRef = useRef<Set<string>>(new Set())
   const lastSeedRef = useRef<number | null>(null)
   // Owner'i soov: mäng pannakse animatsiooni ajaks PAUSILE ja jätkatakse
   // pärast akna sulgemist (OK/ack) — AINULT kui mäng enne jooksis (kui
@@ -145,21 +146,33 @@ export default function App() {
     if (lastSeedRef.current !== state.map.seed || state.tick === 0) {
       lastSeedRef.current = state.map.seed
       seenDestroyedRef.current = new Set(state.targets.filter((tt) => tt.destroyed).map((tt) => tt.id))
+      seenCitiesRef.current = new Set(state.cities.filter((c) => c.destroyed).map((c) => c.id))
       setDestructionQueue([])
       resumeAfterDestructionRef.current = false
       prevQueueLenRef.current = 0
       return
     }
-    const newly: string[] = []
+    // Vaenlase objektid (mida MÄNGIJA hävitab) — ainult enne mängu lõppu
+    const newTargets: { type: 'target'; id: string }[] = []
     for (const tt of state.targets) {
       if (tt.destroyed && !seenDestroyedRef.current.has(tt.id)) {
         seenDestroyedRef.current.add(tt.id)
-        newly.push(tt.id)
+        if (animationsEnabled && !state.gameOver && state.started) newTargets.push({ type: 'target', id: tt.id })
       }
     }
-    if (newly.length > 0 && animationsEnabled && !state.gameOver && state.started) {
-      // Esimese akna avanemisel pausi mäng (kui see jooksis)
-      if (destructionQueue.length === 0) {
+    // Oma linnad (mida VAENLANE hävitab) — ka game over'i hetkel, et
+    // viimase linna kaotuse modal näidataks ENNE game over ekraani
+    const newCities: { type: 'city'; id: string }[] = []
+    for (const c of state.cities) {
+      if (c.destroyed && !seenCitiesRef.current.has(c.id)) {
+        seenCitiesRef.current.add(c.id)
+        if (animationsEnabled && state.started) newCities.push({ type: 'city', id: c.id })
+      }
+    }
+    const newly = [...newTargets, ...newCities]
+    if (newly.length > 0) {
+      // Esimese akna avanemisel pausi mäng (kui see jooksis ja pole veel läbi)
+      if (destructionQueue.length === 0 && !state.gameOver) {
         if (!state.paused) {
           resumeAfterDestructionRef.current = true
           store.togglePause()
@@ -170,8 +183,11 @@ export default function App() {
       // max 8 akent järjekorras — ülejäänud jäävad event log'i
       setDestructionQueue((q) => [...q, ...newly].slice(-8))
     }
-    // Mängu lõpp → sulge animatsiooniaken (game over ekraan on prioriteet)
-    if (state.gameOver) setDestructionQueue([])
+    // Mängu lõpp → target-kirjed kustutatakse; city-kirjed JÄÄVAD,
+    // et kaotuse modal saaks enne game over ekraani näidata
+    if (state.gameOver) {
+      setDestructionQueue((q) => (q.some((e) => e.type === 'target') ? q.filter((e) => e.type === 'city') : q))
+    }
   })
 
   // Kui järjekord tühjeneb (viimane aken suleti) → jätka mängu, kui see
@@ -190,14 +206,26 @@ export default function App() {
     prevQueueLenRef.current = len
   })
 
-  const destructionTargetId = destructionQueue[0] ?? null
-  const destructionTarget = destructionTargetId
-    ? (state.targets.find((tt) => tt.id === destructionTargetId) ?? null)
-    : null
+  const destructionEntry = destructionQueue[0] ?? null
+  const destructionTarget =
+    destructionEntry?.type === 'target'
+      ? (state.targets.find((tt) => tt.id === destructionEntry.id) ?? null)
+      : null
+  const destructionCity =
+    destructionEntry?.type === 'city'
+      ? (state.cities.find((c) => c.id === destructionEntry.id) ?? null)
+      : null
 
-  // Kui järjekorra esimest sihtmärki enam ei eksisteeri, eemalda see
+  // Kas on ootel linna kaotuse modal (või kohe tekkiv) — game over ekraan
+  // ootab, kuni see on kinnitatud. Animatsioonide väljalülitamisel ei oota.
+  const cityLossPending =
+    animationsEnabled &&
+    (destructionQueue.some((e) => e.type === 'city') ||
+      state.cities.some((c) => c.destroyed && !seenCitiesRef.current.has(c.id)))
+
+  // Kui järjekorra esimest objekti enam ei eksisteeri, eemalda see
   useEffect(() => {
-    if (destructionTargetId && !destructionTarget) {
+    if (destructionEntry && !destructionTarget && !destructionCity) {
       setDestructionQueue((q) => q.slice(1))
     }
   })
@@ -417,7 +445,7 @@ export default function App() {
             setFobError(null)
             break
           }
-          if (state.gameOver && !gameOverDismissed) {
+          if (state.gameOver && !gameOverDismissed && !cityLossPending) {
             setGameOverDismissed(true)
             break
           }
@@ -438,7 +466,7 @@ export default function App() {
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen, audioOpen, relocatingFobId, fobMode],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, scenarioPopupOpen, audioOpen, relocatingFobId, fobMode, cityLossPending],
   )
 
   useGameInput({ onAction })
@@ -950,7 +978,7 @@ export default function App() {
 
       {aboutOpen && <AboutPopup onClose={() => setAboutOpen(false)} />}
 
-      {state.gameOver && !gameOverDismissed && (
+      {state.gameOver && !gameOverDismissed && !cityLossPending && (
         <GameOverOverlay
           state={state}
           onNewScenario={() => {
@@ -1028,6 +1056,14 @@ export default function App() {
         <DestructionScene
           key={destructionTarget.id}
           target={destructionTarget}
+          onClose={closeDestruction}
+          onDisable={disableDestruction}
+        />
+      )}
+      {destructionCity && (
+        <DestructionScene
+          key={destructionCity.id}
+          city={{ id: destructionCity.id, name: destructionCity.name }}
           onClose={closeDestruction}
           onDisable={disableDestruction}
         />

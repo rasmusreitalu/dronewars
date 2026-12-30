@@ -441,6 +441,109 @@ def build_fob(mats):
     }
 
 
+# ---------------------------------------------------------------------------
+# CITY — urban blocks, building collapses (OWN city lost to the enemy)
+# ---------------------------------------------------------------------------
+
+def city_building(name, loc, w, d, h, mats, rot_z=0.0, lit=0.25):
+    """Mid-rise block with facade windows; origin at base center so it can
+    collapse (scale z + tilt) around its own footprint."""
+    parts = [L.add_box(f'{name}_body', (0, 0, h / 2), (w, d, h), mats['concrete'], bevel=0.06)]
+    cols = max(2, int(w / 2.2))
+    floors = max(2, int(h / 2.8))
+    for fl in range(floors):
+        for c in range(cols):
+            wx = -w / 2 + 1.1 + c * (w - 2.2) / max(1, cols - 1)
+            wz = 1.4 + fl * 2.8
+            if wz > h - 1.0:
+                continue
+            mat = mats['window'] if L.rnd.random() < lit else mats['glass']
+            parts.append(L.add_box(f'{name}_w_{fl}_{c}', (wx, -d / 2 - 0.03, wz), (0.8, 0.06, 1.1), mat))
+    parts.append(L.add_box(f'{name}_roof', (0, 0, h + 0.15), (w + 0.3, d + 0.3, 0.3), mats['dark']))
+    obj = L.join_and_place(parts, name, V(loc), rot_z)
+    key_rot(obj, 1, (0, 0, rot_z))
+    L.key_scale(obj, 1, (1, 1, 1))
+    L.key_loc(obj, 1, V(loc))
+    return obj, rot_z
+
+
+def collapse_building(obj, rz, f0, hard=1.0):
+    """Building sinks into its footprint + tilts after f0."""
+    for f, sz, rx, ry in ((f0 - 1, 1.0, 0.0, 0.0), (f0 + 10, 1.0 - 0.45 * hard, 0.06 * hard, 0.03 * hard),
+                          (f0 + 25, 1.0 - 0.75 * hard, 0.14 * hard, 0.07 * hard), (FRAMES, 1.0 - 0.88 * hard, 0.22 * hard, 0.10 * hard)):
+        L.key_scale(obj, f, (1, 1, max(0.08, sz)))
+        key_rot(obj, f, (rx, ry, rz))
+
+
+def build_city(mats):
+    L.set_seed(107)
+    L.add_ground(mats['asphalt'])
+    # tänavad: peatee X-suunas + risttee Y-suunas
+    L.add_box('street_main', (0, 0, 0.06), (120, 9, 0.12), mats['asphalt'])
+    L.add_box('street_cross', (0, 0, 0.07), (9, 120, 0.12), mats['asphalt'])
+    for x in range(-55, 56, 8):
+        L.add_box(f'lane_{x}', (x, 0, 0.13), (3.5, 0.3, 0.02), mats['concrete'])
+    # kõnniteed
+    for sy in (-1, 1):
+        L.add_box(f'sidewalk_{sy}', (0, sy * 5.5, 0.10), (120, 2, 0.2), mats['concrete'])
+    # hooned neljas kvartalis
+    b_tower, rz_tower = city_building('b_tower', (15, 15, 0), 8, 8, 22, mats, 0.05, lit=0.35)
+    b_east, rz_east = city_building('b_east', (28, 11, 0), 10, 7, 12, mats, -0.08)
+    b_west, rz_west = city_building('b_west', (-15, 17, 0), 9, 8, 16, mats, 0.1, lit=0.3)
+    b_low, _ = city_building('b_low', (-28, 13, 0), 12, 7, 8, mats, -0.05)
+    b_south, rz_south = city_building('b_south', (-16, -15, 0), 10, 9, 14, mats, 0.06)
+    b_se, rz_se = city_building('b_se', (16, -16, 0), 8, 8, 18, mats, -0.1, lit=0.3)
+    # tehas + korsten (eraldi objekt, et saaks maha kukutada)
+    b_factory, rz_factory = city_building('b_factory', (-30, -17, 0), 14, 10, 7, mats, 0.03, lit=0.15)
+    chim_parts = [L.add_cyl('chimney_body', (0, 0, 8), 1.1, 16, mats['rust'], vertices=16)]
+    for hz in (4, 9, 14):
+        chim_parts.append(L.add_cyl(f'chimney_band_{hz}', (0, 0, hz), 1.25, 0.4, mats['dark'], vertices=16))
+    chimney = L.join_and_place(chim_parts, 'chimney', Vector((-36, -22, 0)))
+    key_rot(chimney, 1, (0, 0, 0))
+    # kirik torniga
+    church_parts = [L.add_box('church_body', (0, 0, 4.5), (7, 10, 9), mats['concrete'], bevel=0.06)]
+    church_parts.append(L.add_box('church_tower', (0, 3.5, 8), (4, 4, 16), mats['concrete'], bevel=0.06))
+    church_parts.append(L.add_cyl('church_spire', (0, 3.5, 18.5), 2.6, 5, mats['dark'], r2=0.05, vertices=4))
+    for c in range(3):
+        church_parts.append(L.add_box(f'church_win_{c}', (-2 + c * 2, -5.03, 5), (0.8, 0.06, 2.2), mats['glass']))
+    L.join_and_place(church_parts, 'church', Vector((30, -15, 0)), 0.12)
+    # autod tänavatel
+    for i, (x, y, rz) in enumerate(((-20, 2.5, 0.02), (8, -2.5, 3.16), (30, 2.5, 0.0), (-6, 20, 1.6), (12, -25, 1.5), (-35, -2.5, 3.1))):
+        L.add_box(f'car_{i}', (x, y, 0.55), (1.8, 4.0, 1.1), mats['dark'] if i % 2 else mats['rust'], bevel=0.15, rot=(0, 0, rz))
+    # tänavavalgustid
+    for x in range(-48, 49, 12):
+        for sy in (-1, 1):
+            L.add_cyl(f'lamp_{x}_{sy}', (x, sy * 6.2, 2.5), 0.07, 5, mats['steel'], vertices=8)
+            L.add_sphere(f'lamp_head_{x}_{sy}', (x, sy * 6.2, 5.1), 0.18, mats['rlight'])
+
+    def collapse():
+        collapse_building(b_tower, rz_tower, 32, hard=1.0)
+        collapse_building(b_west, rz_west, 46, hard=0.9)
+        collapse_building(b_se, rz_se, 56, hard=0.9)
+        collapse_building(b_factory, rz_factory, 66, hard=0.6)
+        # korsten kukub ümber jalami
+        for f, rx, ry in ((71, 0.0, 0.0), (82, 0.5, 0.25), (FRAMES, 1.35, 0.6)):
+            key_rot(chimney, f, (rx, ry, 0))
+
+    return {
+        'impact': (15, 15, 20),
+        'rocket_start': (85, -60, 75),
+        'camera': {'cam_start': (58, -68, 36), 'cam_end': (44, -52, 27), 'target': (2, 8, 8),
+                   'blast_frames': [F_IMPACT, 44, 54, 64, 70], 'lens': 38},
+        'main_fire_loc': (17, 10, 0.3),
+        'main_scorch': (15, 10, 0),
+        'main_scorch_r': 4.0,
+        'secondaries': [
+            ('block_w', (-15, 17, 14), 44, 1.4, (-17, 12, 0.3), (-17, 12)),
+            ('block_se', (16, -16, 16), 54, 1.4, (18, -11, 0.3), (18, -11)),
+            ('factory', (-30, -17, 6), 64, 1.5, (-27, -12, 0.3), (-27, -12)),
+            ('chimney_hit', (-36, -22, 13), 70, 1.0, (-33, -18, 0.3), (-33, -18)),
+        ],
+        'collapse': collapse,
+        'trees_inner': [],
+    }
+
+
 BUILDERS = {
     'bridge': build_bridge,
     'sam': build_sam,
@@ -448,6 +551,7 @@ BUILDERS = {
     'radar': build_radar,
     'command': build_command,
     'fob': build_fob,
+    'city': build_city,
 }
 
 # ---------------------------------------------------------------------------

@@ -284,6 +284,7 @@ const EN: Record<string, string> = {
   // Destruction animation window
   'destr.disable': 'Disable animations',
   'destr.destroyedLabel': 'TARGET DESTROYED',
+  'destr.cityLostLabel': 'CITY LOST',
   'audio.test': 'Test sounds',
 
   // AboutPopup
@@ -617,6 +618,7 @@ const ET: Record<string, string> = {
   // Destruction animation window
   'destr.disable': 'Keela animatsioonid',
   'destr.destroyedLabel': 'SIHTMÄRK HÄVITATUD',
+  'destr.cityLostLabel': 'LINN ON LANGENUD',
   'audio.test': 'Testi helisid',
 
   // AboutPopup
@@ -811,6 +813,42 @@ export const DESTRUCTION_LINES: Record<Lang, Record<string, string[]>> = {
 export const ACK_LINES: Record<Lang, string[]> = {
   en: ['Good.', 'Acknowledged.', 'Great success!', 'Hooray!', 'Target eliminated.', 'Well done!'],
   et: ['Hea.', 'Vastu võetud.', 'Suurepärane edu!', 'Hurraa!', 'Sihtmärk likvideeritud.', 'Hästi tehtud!'],
+}
+
+// --- Oma linna kaotuse akna tekstid (sombrne toon, mitte võidukas) -----------
+// {name} asendatakse linna nimega.
+
+export const CITY_LOSS_LINES: Record<Lang, string[]> = {
+  en: [
+    '{name} lies in ashes!',
+    '{name} has fallen!',
+    '{name} is in ruins!',
+    'The enemy is inside {name}!',
+  ],
+  et: [
+    '{name} on tuhaks põlenud!',
+    '{name} on langenud!',
+    '{name} on varemetes!',
+    'Vaenlane on {name} sees!',
+  ],
+}
+
+export const CITY_ACK_LINES: Record<Lang, string[]> = {
+  en: ['Take responsibility.', 'Accept the loss.', 'We will rebuild.', 'Mourn the fallen.'],
+  et: ['Võtame vastutuse.', 'Lepime kaotusega.', 'Ehitame uuesti üles.', 'Mälestame langenuid.'],
+}
+
+/** Valib rändom kaotusrea ja asendab {name} linna nimega. */
+export function pickCityLossLine(lang: Lang, name: string, rnd: number): string {
+  const lines = CITY_LOSS_LINES[lang]
+  const line = lines[Math.floor(rnd * lines.length) % lines.length]
+  return line.replace('{name}', name)
+}
+
+/** Valib rändom sombrse kinnituse linna kaotuse aknale. */
+export function pickCityAckLine(lang: Lang, rnd: number): string {
+  const lines = CITY_ACK_LINES[lang]
+  return lines[Math.floor(rnd * lines.length) % lines.length]
 }
 
 /** Valib rändom rea; fallback 'generic' peale. */
