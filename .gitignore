@@ -11,3 +11,4 @@ balance-sweep-results.json
 asset_import/
 # Local secrets written by `elevenlabs onboard`
 /.env
+__pycache__/
