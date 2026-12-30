@@ -14,10 +14,9 @@ import { KIND_LABEL, pickAckLine, pickDestructionLine, useI18n } from '../../i18
 //   paremal üleval – "Disable animations" nupp
 //
 // ANIMATSIOONI ALLIKAS: owner kiitis heaks suuna A — eelrenderdatud video
-// (Blender, tools/blender/), mitte proseduraalne three.js. Airfield'i video
-// on valmis (public/cinematics/airfield-destroyed.mp4). Teised tüübid
-// saavad praegu generic three.js placeholder'i — iga tüübi video lisatakse
-// CINEMATICS kaarti, kui see valmis on. TODO(kind-animations).
+// (Blender, tools/blender/), mitte proseduraalne three.js. Kõik 7 sihtmärgi
+// tüüpi on kaetud (CINEMATICS kaart allpool); generic three.js placeholder
+// on alles ainult tundmatu tüübi varuvariandiks.
 //
 // Mäng pannakse animatsiooni ajaks pausile ja jätkatakse pärast ack-nuppu
 // (App.tsx). Video on mute — helid tulevad mängu enda audio-süsteemist.
@@ -29,10 +28,19 @@ interface Props {
   onDisable: () => void
 }
 
-// Eelrenderdatud videod sihtmärgi tüübi kohta. Puuduva võtmega tüübid
-// kasutavad generic three.js placeholder'i (allpool).
+// Eelrenderdatud videod sihtmärgi tüübi kohta (Blender pipeline:
+// tools/blender/airfield_cinematic.py + kind_cinematics.py + cinematic_lib.py).
+// Kõik 7 tüüpi on kaetud; puuduva faili korral brauser lihtsalt ei mängi
+// videot (poster jääb mustaks) — generic three.js placeholder on varuvariant
+// ainult tundmatu tüübi jaoks.
 const CINEMATICS: Partial<Record<Target['kind'], string>> = {
   airfield: '/cinematics/airfield-destroyed.mp4',
+  bridge: '/cinematics/bridge-destroyed.mp4',
+  sam: '/cinematics/sam-destroyed.mp4',
+  depot: '/cinematics/depot-destroyed.mp4',
+  radar: '/cinematics/radar-destroyed.mp4',
+  command: '/cinematics/command-destroyed.mp4',
+  fob: '/cinematics/fob-destroyed.mp4',
 }
 
 // --- Generic placeholder teiste tüüpide jaoks (TODO(kind-animations)) ---------
