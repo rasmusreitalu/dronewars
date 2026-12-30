@@ -32,7 +32,8 @@ Coverage (REVIEW-002C owner acceptance list):
   9. FOB placement/relocation cancellation behaviour remains valid. (NEW 002C)
  10. Risk UI shows honest estimate labels, never false certainty.   (NEW 002C)
  11. Destruction animation modal appears on target destruction with
-     random top line, 3D canvas and random ack button; ack closes it. (NEW)
+     random top line, animation (pre-rendered video or 3D canvas) and random
+     ack button; ack closes it. (NEW)
  12. "Disable animations" button closes the modal and persists the
      setting (localStorage dw_animations_v1).                        (NEW)
  13. Settings popup (gear icon in header) contains the animations
@@ -283,16 +284,18 @@ def run(page, url):
         }""", target_id)
         assert res.get('destroyed'), res
 
-    # 11: modal ilmub hävituse peale — ülemine tekst, canvas, alumine nupp
+    # 11: modal ilmub hävituse peale — ülemine tekst, animatsioon (video või canvas), alumine nupp
     trigger_destruction()
     page.wait_for_selector('[data-destruction-modal]', timeout=20000)
     page.wait_for_timeout(600)
     line = page.locator('[data-destr-line]').inner_text()
     ack = page.locator('[data-destr-ack]').inner_text()
-    canvas_count = page.locator('[data-destruction-modal] canvas').count()
-    check('11. Hävitusaken: rändom teade + 3D canvas + nupp',
-          bool(line.strip()) and bool(ack.strip()) and canvas_count >= 1,
-          (line, ack, canvas_count))
+    media_count = page.locator('[data-destruction-modal] video, [data-destruction-modal] canvas').count()
+    video = page.locator('[data-destr-video]')
+    video_ok = video.count() == 1 and 'airfield-destroyed.mp4' in (video.get_attribute('src') or '')
+    check('11. Hävitusaken: rändom teade + animatsioon (video/canvas) + nupp',
+          bool(line.strip()) and bool(ack.strip()) and media_count >= 1 and video_ok,
+          (line, ack, media_count, video_ok))
     page.screenshot(path='.test-output/suite-destr-modal.png')
     # Alumine nupp sulgeb akna
     page.locator('[data-destr-ack]').click()

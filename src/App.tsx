@@ -1026,6 +1026,7 @@ export default function App() {
       {/* 3D destruktsioonianimatsioon — AINULT hävitatud vaenlase objektide jaoks */}
       {destructionTarget && (
         <DestructionScene
+          key={destructionTarget.id}
           target={destructionTarget}
           onClose={closeDestruction}
           onDisable={disableDestruction}
