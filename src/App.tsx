@@ -7,6 +7,8 @@ import { confirmFocus, moveFocus } from './input/FocusManager'
 import { GameAction } from './input/actions'
 import { MapView } from './render/map2d/MapView'
 import { AttackScene } from './render/scene3d/AttackScene'
+import { DestructionScene } from './render/scene3d/DestructionScene'
+import { setAnimationsEnabled, useAnimationsEnabled } from './render/scene3d/animationSettings'
 import { TargetListPanel } from './ui/TargetListPanel'
 import { MissionPanel } from './ui/MissionPanel'
 import { OverlayPanel } from './ui/OverlayPanel'
@@ -26,7 +28,6 @@ import {
   FlaskConical,
   Info,
   Move,
-  Music,
   Pause,
   Plane,
   Play,
@@ -34,6 +35,7 @@ import {
   RotateCcw,
   Rocket,
   Send,
+  Settings,
   ShieldAlert,
   Skull,
   Target as TargetIcon,
@@ -121,6 +123,50 @@ export default function App() {
     }
   })
   */
+
+  // 3D DESTRUKTSIANIMATSIOON (owner'i soov): kuvatakse AINULT siis, kui
+  // vaenlase objekt hävitatakse (state.targets destroyed üleminek — need on
+  // kõik mängija põhjustatud). Järjekord mitme samaaegse hävituse jaoks.
+  // Välja lülitatav akna paremast ülanurgast VÕI seadete popup'ist.
+  const animationsEnabled = useAnimationsEnabled()
+  const [destructionQueue, setDestructionQueue] = useState<string[]>([])
+  const seenDestroyedRef = useRef<Set<string>>(new Set())
+  const lastSeedRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    // Uus kampaania (uus seed või tick nullitud) → nullime jälgimise
+    if (lastSeedRef.current !== state.map.seed || state.tick === 0) {
+      lastSeedRef.current = state.map.seed
+      seenDestroyedRef.current = new Set(state.targets.filter((tt) => tt.destroyed).map((tt) => tt.id))
+      setDestructionQueue([])
+      return
+    }
+    const newly: string[] = []
+    for (const tt of state.targets) {
+      if (tt.destroyed && !seenDestroyedRef.current.has(tt.id)) {
+        seenDestroyedRef.current.add(tt.id)
+        newly.push(tt.id)
+      }
+    }
+    if (newly.length > 0 && animationsEnabled && !state.gameOver && state.started) {
+      // max 8 akent järjekorras — ülejäänud jäävad event log'i
+      setDestructionQueue((q) => [...q, ...newly].slice(-8))
+    }
+    // Mängu lõpp → sulge animatsiooniaken (game over ekraan on prioriteet)
+    if (state.gameOver) setDestructionQueue([])
+  })
+
+  const destructionTargetId = destructionQueue[0] ?? null
+  const destructionTarget = destructionTargetId
+    ? (state.targets.find((tt) => tt.id === destructionTargetId) ?? null)
+    : null
+
+  // Kui järjekorra esimest sihtmärki enam ei eksisteeri, eemalda see
+  useEffect(() => {
+    if (destructionTargetId && !destructionTarget) {
+      setDestructionQueue((q) => q.slice(1))
+    }
+  })
 
   // DW09: kui relokeeritav FOB hävib (või kaob), tühista relokatsioonirežiim
   useEffect(() => {
@@ -480,15 +526,14 @@ export default function App() {
             <Info size={12} /> {t('header.about')}
           </button>
           <SpeedControls state={state} onSpeed={(s) => store.setSpeed(s)} onTogglePause={() => store.togglePause()} />
-          {/* Audio seaded: noodi ikoon avab eraldi screen'i (muusika/heli on-off,
-              järgmine lugu, 3 helitugevust) */}
+          {/* Seaded: hammasratta ikoon avab popup'i (heli + 3D animatsioonid) */}
           <button
             data-focusable
             onClick={() => setAudioOpen(true)}
-            title={t('audio.title')}
+            title={t('settings.title')}
             style={{ padding: '4px 8px', display: 'flex', alignItems: 'center' }}
           >
-            <Music size={14} color={audio.getSettings().musicOn ? 'var(--amber)' : 'var(--text-dim)'} />
+            <Settings size={14} color={audio.getSettings().musicOn ? 'var(--amber)' : 'var(--text-dim)'} />
           </button>
           {/* Keelevalik: üks nupp (näitab aktiivset keelt), klikk avab dropdown'i */}
           <div style={{ position: 'relative' }}>
@@ -934,6 +979,18 @@ export default function App() {
 
       {attackMission && attackTarget && (
         <AttackScene mission={attackMission} target={attackTarget} onClose={() => setAttackMissionId(null)} />
+      )}
+
+      {/* 3D destruktsioonianimatsioon — AINULT hävitatud vaenlase objektide jaoks */}
+      {destructionTarget && (
+        <DestructionScene
+          target={destructionTarget}
+          onClose={() => setDestructionQueue((q) => q.slice(1))}
+          onDisable={() => {
+            setAnimationsEnabled(false)
+            setDestructionQueue([])
+          }}
+        />
       )}
     </div>
   )

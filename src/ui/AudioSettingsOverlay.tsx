@@ -1,20 +1,22 @@
 import { useState } from 'react'
-import { Music, SkipForward, Volume2, X } from 'lucide-react'
+import { Settings, SkipForward, Volume2, X } from 'lucide-react'
 import { audio } from '../audio/audio'
 import { DIALOGUE_FILES, SFX_FILES } from '../audio/eventSounds'
 import { useAudioSettings, useCurrentTrackName } from '../audio/useAudio'
+import { setAnimationsEnabled, useAnimationsEnabled } from '../render/scene3d/animationSettings'
 import { useI18n } from '../i18n'
 
 interface Props {
   onClose: () => void
 }
 
-// Audio settings screen – avaneb header'i noodi ikoonist.
-// Muusika/heli sisse-välja, järgmise loo valik, 3 eraldi helitugevust
-// (muusika / heliefektid / dialoog).
+// Seadete screen — avaneb header'i hammasratta ikoonist.
+// 3D animatsioonid sisse/välja + muusika/heli sisse-välja, järgmise loo valik,
+// 3 eraldi helitugevust (muusika / heliefektid / dialoog).
 export function AudioSettingsOverlay({ onClose }: Props) {
   const { t } = useI18n()
   const s = useAudioSettings()
+  const animationsOn = useAnimationsEnabled()
   const trackName = useCurrentTrackName()
   const [testLine, setTestLine] = useState(DIALOGUE_FILES[0].src)
 
@@ -79,11 +81,17 @@ export function AudioSettingsOverlay({ onClose }: Props) {
       <div className="panel" style={{ maxWidth: 400, width: '100%', padding: '18px 22px' }}>
         <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Music size={14} /> {t('audio.title')}
+            <Settings size={14} /> {t('settings.title')}
           </span>
           <button data-focusable onClick={onClose} style={{ padding: '2px 8px' }}>
             <X size={13} />
           </button>
+        </div>
+
+        {/* 3D destruktsioonianimatsioonid (owner'i soov) */}
+        {toggle(animationsOn, t('settings.animations'), () => setAnimationsEnabled(!animationsOn))}
+        <div className="micro" style={{ margin: '-4px 0 10px', color: 'var(--text-faint)', lineHeight: 1.4 }}>
+          {t('settings.animationsHint')}
         </div>
 
         {toggle(s.musicOn, t('audio.music'), () => audio.updateSettings({ musicOn: !s.musicOn }))}

@@ -31,6 +31,12 @@ Coverage (REVIEW-002C owner acceptance list):
   8. New Scenario works after defeat.
   9. FOB placement/relocation cancellation behaviour remains valid. (NEW 002C)
  10. Risk UI shows honest estimate labels, never false certainty.   (NEW 002C)
+ 11. Destruction animation modal appears on target destruction with
+     random top line, 3D canvas and random ack button; ack closes it. (NEW)
+ 12. "Disable animations" button closes the modal and persists the
+     setting (localStorage dw_animations_v1).                        (NEW)
+ 13. Settings popup (gear icon in header) contains the animations
+     toggle.                                                         (NEW)
 """
 import argparse
 import sys
@@ -232,6 +238,90 @@ def run(page, url):
     layers = js("""[...document.querySelectorAll('[data-modal]')].map(e =>
         [e.innerText.split('\\n')[0], getComputedStyle(e).zIndex])""")
     check('8. Uue stsenaariumi nupp on kaotuse järel klõpsatav', visible, layers)
+
+    # --- 11-13. Destruktsioonianimatsioon (NEW, owner'i soov) ---
+    # Check 8 jättis stsenaariumi popup'i avatuks — täida seed ja loo.
+    page.locator('[data-modal] input[type="text"]').fill('123')
+    create_btn = page.locator('[data-modal] input[type="text"]').locator('xpath=ancestor::*[@data-modal][1]').locator('button.btn-primary')
+    create_btn.click()
+    page.locator('header button.btn-primary').click()
+    # Uus store: tick on väike (vana store'i tick oli tuhandeid) — väldib race'i
+    page.wait_for_function('window.__dwState().started && window.__dwState().tick < 500')
+
+    def trigger_destruction():
+        """Nõrgestab ühe airfield'i (test-only) ja käivitab raketid; kerib kuni hävituseni."""
+        info = js("""() => {
+            const s = window.__dwState();
+            // test-only: väldi gameOver'i pika fast-forward'i ajal
+            s.nextEnemyAttackTick = s.tick + 1000000;
+            s.nextEnemyFobTick = s.tick + 1000000;
+            s.retaliation = null;
+            const cityPts = s.cities.filter(c => !c.destroyed).map(c => c.pos);
+            const dist = (t) => Math.min(...cityPts.map(p => Math.hypot(p.x - t.pos.x, p.y - t.pos.y)));
+            // lähim veel hävitamata airfield — kõige lühem lennuaeg
+            const af = s.targets.filter(t => t.kind === 'airfield' && !t.destroyed)
+              .sort((a, b) => dist(a) - dist(b))[0];
+            if (!af) return { error: 'no airfield left' };
+            af.hp = 50; af.airDefense = 0; af.zone.strength = 0;
+            s.assets.lance = 3;
+            const res = window.__dwStore.launch(af.id, 'lance', 2);
+            return { ok: res.ok, name: af.name, id: af.id };
+        }""")
+        assert info.get('ok'), info
+        target_id = info['id']
+        res = js("""(tid) => {
+            const s = window.__dwState();
+            if (s.paused) window.__dwStore.togglePause();
+            for (let i = 0; i < 80; i++) {
+                window.__dwStore.notifyInteraction();
+                window.__dwStore.advance(10000);
+                const t = s.targets.find(x => x.id === tid);
+                if (t && t.destroyed) return { destroyed: true, ticks: s.tick };
+                if (s.gameOver) return { destroyed: false, gameOver: s.gameOver, ticks: s.tick };
+            }
+            return { destroyed: false, ticks: s.tick };
+        }""", target_id)
+        assert res.get('destroyed'), res
+
+    # 11: modal ilmub hävituse peale — ülemine tekst, canvas, alumine nupp
+    trigger_destruction()
+    page.wait_for_selector('[data-destruction-modal]', timeout=20000)
+    page.wait_for_timeout(600)
+    line = page.locator('[data-destr-line]').inner_text()
+    ack = page.locator('[data-destr-ack]').inner_text()
+    canvas_count = page.locator('[data-destruction-modal] canvas').count()
+    check('11. Hävitusaken: rändom teade + 3D canvas + nupp',
+          bool(line.strip()) and bool(ack.strip()) and canvas_count >= 1,
+          (line, ack, canvas_count))
+    page.screenshot(path='.test-output/suite-destr-modal.png')
+    # Alumine nupp sulgeb akna
+    page.locator('[data-destr-ack]').click()
+    page.wait_for_timeout(400)
+    check('11b. Alumine nupp sulgeb akna',
+          page.locator('[data-destruction-modal]').count() == 0, 'closed')
+
+    # 12: teine hävitus → paremal ülal "Disable animations" lülitab välja ja püsib
+    trigger_destruction()
+    page.wait_for_selector('[data-destruction-modal]', timeout=20000)
+    page.locator('[data-destr-disable]').click()
+    page.wait_for_timeout(400)
+    stored = js("localStorage.getItem('dw_animations_v1')")
+    check('12. "Disable animations" sulgeb akna ja salvestab seade',
+          page.locator('[data-destruction-modal]').count() == 0 and stored == 'false',
+          stored)
+    # Taasta seade järgmisteks käivitusteks (localStorage + reload ei ole vajalik,
+    # sest suite lõpeb siin; aga hoiame keskkonna puhtana)
+    js("localStorage.setItem('dw_animations_v1', 'true')")
+
+    # 13: seaded popup'is on animatsioonide lüliti (hammasratas header'is)
+    page.locator('header button[title="Settings"], header button[title="Seaded"]').first.click()
+    page.wait_for_timeout(400)
+    body = page.locator('[data-modal]').last.inner_text()
+    check('13. Seadete popup sisaldab animatsioonide lülitit',
+          'animation' in body.lower() or 'animatsioon' in body.lower(), body[:120].replace('\n', ' | '))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(300)
+
     print(f"Ebaõnnestunud kontrolle {len(failures)}")
     return int(bool(failures))
 

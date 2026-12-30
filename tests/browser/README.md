@@ -44,6 +44,13 @@ Exit code 1 = at least one failed check; exit code 2 = infrastructure error.
 10. Risk UI honesty (REVIEW-002C Issue 2): "Estimated route exposure"
     label, no "certain losses" wording, and "Data insufficient" (never
     confirmed safety) when intel confidence is low.
+11. Destruction animation modal appears on target destruction with a
+    random top line, 3D canvas and random ack button; the ack button
+    closes it.
+12. The modal's "Disable animations" button (top-right) closes the modal
+    and persists the setting (localStorage `dw_animations_v1`).
+13. The settings popup (gear icon in header) contains the animations
+    toggle.
 
 ## Notes
 

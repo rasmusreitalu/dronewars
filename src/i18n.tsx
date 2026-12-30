@@ -274,6 +274,16 @@ const EN: Record<string, string> = {
   'audio.volumeSfx': 'Sound effects volume',
   'audio.volumeDialogue': 'Dialogue volume',
   'audio.close': 'Close',
+
+  // Settings (header'i hammasratas avab selle popup'i — heli + animatsioonid)
+  'settings.title': 'Settings',
+  'settings.animations': '3D destruction animations',
+  'settings.animationsHint':
+    'Show a 3D animation when an enemy object is destroyed. Can also be disabled from the animation window itself.',
+
+  // Destruction animation window
+  'destr.disable': 'Disable animations',
+  'destr.destroyedLabel': 'TARGET DESTROYED',
   'audio.test': 'Test sounds',
 
   // AboutPopup
@@ -597,6 +607,16 @@ const ET: Record<string, string> = {
   'audio.volumeSfx': 'Heliefektide helitugevus',
   'audio.volumeDialogue': 'Dialoogi helitugevus',
   'audio.close': 'Sulge',
+
+  // Settings (header'i hammasratas avab selle popup'i — heli + animatsioonid)
+  'settings.title': 'Seaded',
+  'settings.animations': '3D hävitusanimatsioonid',
+  'settings.animationsHint':
+    'Näita 3D animatsiooni, kui vaenlase objekt hävitatakse. Saab välja lülitada ka otse animatsiooniaknast.',
+
+  // Destruction animation window
+  'destr.disable': 'Keela animatsioonid',
+  'destr.destroyedLabel': 'SIHTMÄRK HÄVITATUD',
   'audio.test': 'Testi helisid',
 
   // AboutPopup
@@ -702,6 +722,107 @@ export const KIND_LABEL: Record<Lang, Record<TargetKind, string>> = {
     sam: 'SAM üksus',
     fob: 'Vaenlase FOB',
   },
+}
+
+// --- Destruktsiooni-animatsiooni akna tekstid (owner'i soov) ------------------
+// Ülemine rida: rändom teade sihtmärgi tüübi kohta. Alumine nupp: rändom
+// kinnitus. Mõlemad EN+ET. 'generic' on fallback tundmatu tüübi jaoks.
+
+export const DESTRUCTION_LINES: Record<Lang, Record<string, string[]>> = {
+  en: {
+    airfield: [
+      'Enemy airfield is no more!',
+      'Runway cratered — enemy air power grounded!',
+      'Enemy air base goes up in flames!',
+    ],
+    bridge: [
+      'Bridge lies in ashes!',
+      'Enemy crossing is down!',
+      'Span dropped — enemy supply line cut!',
+    ],
+    sam: [
+      'Enemy AA has been obliterated!',
+      'SAM site silenced!',
+      'Air defense battery destroyed!',
+    ],
+    depot: [
+      'Enemy depot goes up in flames!',
+      'Supply dump destroyed!',
+      'Enemy ammunition is burning!',
+    ],
+    radar: [
+      'Enemy radar is off the air!',
+      'Enemy eyes blinded!',
+      'Radar station destroyed!',
+    ],
+    command: [
+      'Enemy command post has fallen!',
+      'Enemy HQ destroyed!',
+      'Enemy chain of command broken!',
+    ],
+    fob: [
+      'Enemy FOB overrun!',
+      'Forward base destroyed!',
+      'Enemy foothold eliminated!',
+    ],
+    generic: ['Target destroyed!', 'Enemy object eliminated!', 'Direct hit — target destroyed!'],
+  },
+  et: {
+    airfield: [
+      'Vaenlase lennuväli on maatasa!',
+      'Lennurada on kraatris — vaenlase õhuvägi maas!',
+      'Vaenlase lennubaas põleb leekides!',
+    ],
+    bridge: [
+      'Sild on tuhaks põlenud!',
+      'Vaenlase ülekäik on maas!',
+      'Sild on kokku kukkunud — varustusliin läbi lõigatud!',
+    ],
+    sam: [
+      'Vaenlase õhutõrje on purustatud!',
+      'SAM-positsioon on vaikitud!',
+      'Õhutõrjepatarei hävitatud!',
+    ],
+    depot: [
+      'Vaenlase depoo põleb leekides!',
+      'Varustuslaod hävitatud!',
+      'Vaenlase laskemoona põleb!',
+    ],
+    radar: [
+      'Vaenlase radar on eetrist maas!',
+      'Vaenlase silmad on pimestatud!',
+      'Radarijaam hävitatud!',
+    ],
+    command: [
+      'Vaenlase juhtimispunkt on langenud!',
+      'Vaenlase staap hävitatud!',
+      'Vaenlase käsuliin on katki!',
+    ],
+    fob: [
+      'Vaenlase eelbaas hävitatud!',
+      'Vaenlase tugipunkt likvideeritud!',
+      'Vaenlase FOB on maatasa!',
+    ],
+    generic: ['Sihtmärk hävitatud!', 'Vaenlase objekt likvideeritud!', 'Otsetabamus — sihtmärk hävitatud!'],
+  },
+}
+
+/** Alumise nupu rändom tekstid. */
+export const ACK_LINES: Record<Lang, string[]> = {
+  en: ['Good.', 'Acknowledged.', 'Great success!', 'Hooray!', 'Target eliminated.', 'Well done!'],
+  et: ['Hea.', 'Vastu võetud.', 'Suurepärane edu!', 'Hurraa!', 'Sihtmärk likvideeritud.', 'Hästi tehtud!'],
+}
+
+/** Valib rändom rea; fallback 'generic' peale. */
+export function pickDestructionLine(lang: Lang, kind: string, rnd: number): string {
+  const byKind = DESTRUCTION_LINES[lang]
+  const lines = byKind[kind] ?? byKind.generic
+  return lines[Math.floor(rnd * lines.length) % lines.length]
+}
+
+export function pickAckLine(lang: Lang, rnd: number): string {
+  const lines = ACK_LINES[lang]
+  return lines[Math.floor(rnd * lines.length) % lines.length]
 }
 
 export const MISSION_STATUS_LABEL: Record<Lang, Record<string, string>> = {
