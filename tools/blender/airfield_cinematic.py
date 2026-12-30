@@ -745,6 +745,7 @@ rocket_light.name = 'rocket_light'
 rocket_light.data.energy = 12000
 rocket_light.data.color = (1.0, 0.75, 0.45)
 rocket_light.data.shadow_soft_size = 1.5
+rocket_light.data.use_shadow = False  # punktvalgustite varjud on ülikallid (6 kaarti/valgusti)
 
 for f in range(1, F_IMPACT + 1):
     pos = rocket_pos(f)
@@ -837,6 +838,7 @@ def fireball(name, loc, f0, size=1.0):
     li.name = f'{name}_light'
     li.data.color = (1.0, 0.5, 0.18)
     li.data.shadow_soft_size = 2.0
+    li.data.use_shadow = False  # vt raketi valgusti kommentaari — shadow buffer täitus
     key_light_energy(li, f0 - 1, 0)
     key_light_energy(li, f0 + 1, 60000 * size)
     key_light_energy(li, f0 + 6, 25000 * size)
@@ -927,6 +929,7 @@ def fire_spot(name, loc, f0, scale=1.0):
     li.name = f'{name}_firelight'
     li.data.color = (1.0, 0.45, 0.15)
     li.data.shadow_soft_size = 1.2
+    li.data.use_shadow = False
     key_light_energy(li, f0 - 1, 0)
     for f in range(f0, FRAMES + 1, 3):
         key_light_energy(li, f, scale * (6000 + 3000 * math.sin(f * 2.3 + h % 5) + rnd.uniform(-900, 900)))
@@ -1022,6 +1025,10 @@ scene.render.engine = 'BLENDER_EEVEE_NEXT'
 scene.eevee.taa_render_samples = 48
 scene.render.use_motion_blur = True
 scene.render.motion_blur_shutter = 0.35
+try:
+    scene.eevee.shadow_pool_size = '1024'  # MB — vaikimisi pool täitus (2048 lehekülge)
+except Exception:
+    pass
 try:
     scene.eevee.use_raytracing = True
 except Exception:
