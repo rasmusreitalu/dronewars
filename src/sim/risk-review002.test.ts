@@ -25,18 +25,42 @@ describe('REVIEW-002 B6: risk estimation regression', () => {
     expect(estimateRisk(s, target, s.droneTypes[0])).toBe(0)
   })
 
-  it('zero exposure: no AA zones on route returns ~0', () => {
+  // REVIEW-002C Issue 2: allolev test asendatud. Algne versioon nullis peidetud
+// target.zone.strength'i ja eeldas estimate'i nulliks — see kodeeris keelatud
+// sõltuvust peidetud tegelikust tugevusest (hidden info leakage). Uus versioon
+// nullib MÄNGIJALE NÄHTAVA intel'i (knownAirDefense) ja lisab eraldi testi,
+// mis tõestab, et peidetud strength'i muutmine estimate'i EI muuda.
+  it('zero exposure: no known AA zones on route returns ~0', () => {
     const s = createInitialState(42, 'veteran')
-    // Destroy all targets except the one we're measuring
+    // Destroy all targets except the one we're measuring (player-visible)
     const target = s.targets[0]
     for (const t of s.targets) {
       if (t.id !== target.id) t.destroyed = true
     }
-    // Also zero out the target's own zone
-    target.zone.strength = 0
+    // Zero the PLAYER-VISIBLE intel — not the hidden actual zone.strength
+    target.intel.knownAirDefense = 0
     clearExposureCache()
     const losses = estimateEnRouteLosses(s, target, s.droneTypes[0])
     expect(losses).toBe(0)
+  })
+
+  it('hidden zone.strength zeroing does NOT zero the estimate (REVIEW-002C)', () => {
+    const s = createInitialState(42, 'veteran')
+    const target = s.targets[0]
+    for (const t of s.targets) {
+      if (t.id !== target.id) t.destroyed = true
+    }
+    clearExposureCache()
+    const before = estimateEnRouteLosses(s, target, s.droneTypes[0])
+    // Hidden actual strength → 0, player-visible intel unchanged
+    target.zone.strength = 0
+    target.airDefense = 0
+    clearExposureCache()
+    const after = estimateEnRouteLosses(s, target, s.droneTypes[0])
+    expect(after).toBe(before)
+    // Known intel still shows a threat → estimate must NOT be zero
+    expect(target.intel.knownAirDefense).toBeGreaterThan(0)
+    expect(after).toBeGreaterThan(0)
   })
 
   it('exposure below first loss threshold (< 1.0)', () => {

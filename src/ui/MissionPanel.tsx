@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Send, Target as TargetIcon } from 'lucide-react'
-import { GameState, SIM_TICK_MS, Target, planMission, presentEnRouteExposure } from '../sim'
+import { GameState, INTEL_CONFIDENCE_THRESHOLD, SIM_TICK_MS, Target, planMission, presentEnRouteExposure } from '../sim'
 import { GameStore } from '../game/store'
 import { KIND_LABEL, translateError, useI18n } from '../i18n'
 
@@ -171,22 +171,28 @@ export function MissionPanel({ state, store, target, version }: Props) {
                 <span className="micro">{t('cc.flightTime')}</span>
                 <span className="mono">~{Math.round((selectedPlan.etaTicks * SIM_TICK_MS) / 1000)} s</span>
               </div>
-              {/* REVIEW-002B Issue 2: aus riski esitus.
-                  En-route: deterministlik exposure counter — näitame KINDLAID
-                  kaotusi (täis droonid) + edenemist järgmise läveni, MITTE
-                  murdarvulist "eeldatavat kaotust".
+              {/* REVIEW-002C Issue 2: aus riski esitus.
+                  En-route: HINNANG (mitte garantii) — ohu tase
+                  (madal/mõõdukas/kõrge) + hinnangulised kaotused "≈" raamides.
+                  Ebapiisava luure korral "Andmed puuduvad" — unknown EI TOHI
+                  kunagi näida ohutu. Confidence EI korruta ohu hinda.
                   Terminal: õhutõrje HINNANG (knownAirDefense, cap 0.95) EI
                   korrutata confidence'iga — confidence näitab hinnangul
                   usaldusväärsust, mitte ohu taset. Madala confidence'iga
                   kuvatakse "andmed puuduvad" selle asemel et ohtu 0-ks teha. */}
               {(() => {
-                const exposure = presentEnRouteExposure(selectedPlan.enRouteLosses, count)
                 const confidence = target.intel.confidence
-                const CONFIDENCE_THRESHOLD = 0.3
-                const intelSufficient = confidence >= CONFIDENCE_THRESHOLD
+                const exposure = presentEnRouteExposure(selectedPlan.enRouteLosses, count, confidence)
+                const intelSufficient = confidence >= INTEL_CONFIDENCE_THRESHOLD
+                const levelLabel =
+                  exposure.level === 'low'
+                    ? t('cc.low')
+                    : exposure.level === 'moderate'
+                      ? t('cc.moderate')
+                      : t('cc.high')
                 return (
                   <>
-                    {/* En-route: kindlad kaotused + edenemine */}
+                    {/* En-route: hinnanguline ohu tase + hinnangulised kaotused */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
                       <span className="micro" title={t('cc.enRouteLossesHint')}>
                         {t('cc.enRouteThreat')}
@@ -195,22 +201,22 @@ export function MissionPanel({ state, store, target, version }: Props) {
                         className="mono"
                         style={{
                           color:
-                            exposure.allLost
-                              ? 'var(--red)'
-                              : exposure.certainLosses > 0
+                            exposure.level === 'unknown'
+                              ? 'var(--text-dim)'
+                              : exposure.level === 'high'
                                 ? 'var(--red)'
-                                : exposure.progressToNext > 0.5
+                                : exposure.level === 'moderate'
                                   ? 'var(--amber)'
                                   : 'var(--text-dim)',
                         }}
                       >
-                        {exposure.allLost
-                          ? t('cc.allLostEnRoute')
-                          : exposure.certainLosses > 0
-                            ? `${exposure.certainLosses} ${t('cc.certainLosses')} (${Math.round(exposure.progressToNext * 100)}%)`
+                        {exposure.level === 'unknown'
+                          ? t('cc.dataInsufficient')
+                          : exposure.estimatedLosses > 0
+                            ? `${levelLabel} · ≈${exposure.estimatedLosses} ${t('cc.estimatedLosses')}`
                             : exposure.progressToNext > 0.01
-                              ? `${Math.round(exposure.progressToNext * 100)}% ${t('cc.toFirstLoss')}`
-                              : t('cc.negligible')}
+                              ? `${levelLabel} · ${Math.round(exposure.progressToNext * 100)}% ${t('cc.toFirstLoss')}`
+                              : levelLabel}
                       </span>
                     </div>
                     {/* Terminal: õhutõrje hinnang + confidence eraldi */}
@@ -252,7 +258,7 @@ export function MissionPanel({ state, store, target, version }: Props) {
                         }}
                       >
                         {Math.round(confidence * 100)}%
-                        {confidence < CONFIDENCE_THRESHOLD ? ` (${t('cc.low')})` : ''}
+                        {confidence < INTEL_CONFIDENCE_THRESHOLD ? ` (${t('cc.low')})` : ''}
                       </span>
                     </div>
                   </>

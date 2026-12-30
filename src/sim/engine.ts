@@ -355,9 +355,11 @@ function exposureCacheKey(state: GameState, target: Target): string {
     mix(t.zone.x)
     mix(t.zone.y)
     mix(t.zone.radius)
-    mix(t.zone.strength)
+    // REVIEW-002C Issue 2: cache key katab TÄPSELT computeSpatialExposure
+    // sisendid. Peidetud t.zone.strength ja intel.confidence EI ole enam
+    // sisendid (hinnang kasutab ainult knownAirDefense'i) — nende key'sse
+    // jätmine põhjustaks asjatuid cache miss'e (confidence decay'ib iga tick).
     mix(t.intel.knownAirDefense)
-    mix(t.intel.confidence)
   }
   return `${target.id}:${h}`
 }
@@ -368,6 +370,14 @@ function exposureCacheKey(state: GameState, target: Target): string {
  * INDEPENDENT of drone type. Sampled at fixed 10 km spatial intervals
  * (decoupled from drone speed — the key REVIEW-002 Phase A optimization).
  * Uses only player-known intel (fog of war preserved). Cached.
+ *
+ * REVIEW-002C Issue 2:
+ * - EI loeta peidetud t.zone.strength'i — tsoon jäetakse vahele ainult
+ *   mängijale NÄHTAVA info põhjal (destroyed või knownAirDefense <= 0).
+ *   Nii ei saa peidetud tegelik tugevus mõjutada mängijale kuvatavat hinnangut.
+ * - knownStrength = knownAirDefense ILMA confidence korrutuseta —
+ *   confidence väljendab hinnangu usaldusväärsust, mitte ohu taset.
+ *   Unknown (madal confidence) EI tohi näida ohutu.
  */
 function computeSpatialExposure(state: GameState, target: Target): number {
   const key = exposureCacheKey(state, target)
@@ -385,13 +395,14 @@ function computeSpatialExposure(state: GameState, target: Target): number {
     const pos = pointAtRoute(route, cum, d)
     let zoneSum = 0
     for (const t of state.targets) {
-      if (t.destroyed || t.zone.strength <= 0) continue
+      if (t.destroyed) continue // destroyed on mängijale nähtav
+      const known = t.intel.knownAirDefense
+      if (known <= 0) continue // mängija teadaoleva info järgi ohtu pole
       const dx = pos.x - t.zone.x
       const dy = pos.y - t.zone.y
       const d2 = Math.sqrt(dx * dx + dy * dy)
       if (d2 < t.zone.radius) {
-        const knownStrength = t.intel.knownAirDefense * t.intel.confidence
-        zoneSum += knownStrength * (1 - d2 / t.zone.radius)
+        zoneSum += known * (1 - d2 / t.zone.radius)
       }
     }
     integral += zoneSum * actualStep
@@ -404,12 +415,14 @@ function computeSpatialExposure(state: GameState, target: Target): number {
 }
 
 /**
- * Expected en-route losses for one drone (REVIEW-002 Phase B semantics).
- * Returns the expected NUMBER of drones lost en route — a deterministic
- * exposure counter, NOT a probability. The engine removes one drone each
- * time the accumulated counter reaches 1, so the counter value equals the
- * expected loss count. Can exceed 1 for long routes through strong AA.
- * Uses only player-known intel.
+ * En-route exposure HINNANG ühe missiooni kohta (REVIEW-002 Phase B semantics,
+ * REVIEW-002C Issue 2 täpsustus).
+ * Tagastab kogutud exposure counter'i HINNANGULISE väärtuse kogu missiooni
+ * kohta (kõik droonid jagavad ühte counter'it — engine eemaldab drooni iga
+ * kord kui counter ületab täisarvu). See EI ole garantii ega statistiline
+ * tõenäosus: hinnang põhineb mängija teadaoleval luurel (knownAirDefense)
+ * ja ruumilisel sampling'ul. Confidence'i EI korrutata sisse — usaldusväärsus
+ * kommunikeeritakse UI-s eraldi (vt presentEnRouteExposure).
  */
 export function estimateEnRouteLosses(
   state: GameState,
@@ -455,23 +468,55 @@ export function estimateRisk(state: GameState, target: Target, droneType: DroneT
 }
 
 /**
- * Aus en-route exposure esitus (REVIEW-002B Issue 2B).
- * Exposure counter on deterministlik: droon eemaldatakse iga kord kui counter
- * ületab täisarvu. See EI ole statistiline eeldatav väärtus.
- * Tagastab:
- *   certainLosses — terved droonid, mis kindlasti kaovad (floor, cap count'ini)
- *   progressToNext — 0..1 edenemine järgmise kaotuse läveni
- *   allLost — true kui exposure >= count (kõik droonid kaovad teel)
+ * Aus en-route exposure esitus (REVIEW-002C Issue 2).
+ *
+ * Exposure counter on deterministlik MEHHANISM (droon eemaldatakse iga kord
+ * kui counter ületab täisarvu), AGA mängijale kuvatav väärtus on HINNANG,
+ * mis põhineb mittetäielikul luurel (knownAirDefense ± viga) ja ruumilisel
+ * sampling'ul. Seetõttu EI tohi seda esitada kui "kindlaid kaotusi".
+ *
+ * Esitus eraldab kolm asja:
+ * - level: ohu taseme hinnang (low/moderate/high) VÕI 'unknown' kui luure
+ *   on ebapiisav — unknown EI TOHI kunagi näida ohutu ("negligible").
+ * - estimatedLosses: hinnangulised terved kaotused (floor, cap count'ini) —
+ *   alati "≈" raamides, mitte garantiina.
+ * - confidence: luure usaldusväärsus eraldi (ei korruta ohu hinda).
  */
+export type EnRouteThreatLevel = 'unknown' | 'low' | 'moderate' | 'high'
+
+export interface EnRoutePresentation {
+  level: EnRouteThreatLevel
+  estimatedLosses: number
+  progressToNext: number
+  allLostEstimated: boolean
+  confidence: number
+}
+
+/** Luure usaldusväärsuse lävi, millest allpool on andmed ebapiisavad. */
+export const INTEL_CONFIDENCE_THRESHOLD = 0.3
+
 export function presentEnRouteExposure(
   exposure: number,
   count: number,
-): { certainLosses: number; progressToNext: number; allLost: boolean } {
-  const capped = Math.min(exposure, count)
-  const certainLosses = Math.floor(capped)
-  const allLost = exposure >= count
-  const progressToNext = allLost ? 1 : capped - certainLosses
-  return { certainLosses, progressToNext, allLost }
+  confidence: number,
+): EnRoutePresentation {
+  const capped = Math.min(Math.max(exposure, 0), Math.max(count, 0))
+  const estimatedLosses = Math.floor(capped)
+  const allLostEstimated = count > 0 && exposure >= count
+  const progressToNext = allLostEstimated ? 1 : capped - estimatedLosses
+
+  let level: EnRouteThreatLevel
+  if (confidence < INTEL_CONFIDENCE_THRESHOLD) {
+    level = 'unknown' // ebapiisav luure — EI tohi esitada ohutuna
+  } else if (exposure < 0.5) {
+    level = 'low'
+  } else if (exposure < 1.5) {
+    level = 'moderate'
+  } else {
+    level = 'high'
+  }
+
+  return { level, estimatedLosses, progressToNext, allLostEstimated, confidence }
 }
 
 /** Planeeri missioon: kaugus, ETA, en-route kaotused ja terminali risk. */

@@ -97,75 +97,109 @@ describe('REVIEW-002B Issue 2A: terminal risk estimate', () => {
   })
 })
 
-describe('REVIEW-002B Issue 2B: en-route exposure presentation', () => {
-  it('exposure immediately below first threshold: 0 certain losses', () => {
-    const result = presentEnRouteExposure(0.99, 5)
-    expect(result.certainLosses).toBe(0)
-    expect(result.allLost).toBe(false)
+// REVIEW-002C Issue 2: presentEnRouteExposure semantika muutus —
+// "certainLosses"/"allLost" asendatud "estimatedLosses"/"allLostEstimated" +
+// confidence-teadliku level'iga ('unknown'|'low'|'moderate'|'high').
+// Põhjus: hinnang põhineb mittetäielikul luurel ja sampling'ul, seega
+// "kindlad kaotused" olid eksitav esitus. Allpool olevad testid säilitavad
+// algsed kontrolli-eesmärgid (läved, kogused, cap'id) tugevamal kujul.
+describe('REVIEW-002B Issue 2B: en-route exposure presentation (002C updated)', () => {
+  const FULL = 1.0 // full confidence — level reflects exposure
+
+  it('exposure immediately below first threshold: 0 estimated losses', () => {
+    const result = presentEnRouteExposure(0.99, 5, FULL)
+    expect(result.estimatedLosses).toBe(0)
+    expect(result.allLostEstimated).toBe(false)
     expect(result.progressToNext).toBeCloseTo(0.99, 5)
+    expect(result.level).toBe('moderate') // 0.5 <= 0.99 < 1.5
   })
 
-  it('exposure immediately above first threshold: 1 certain loss', () => {
-    const result = presentEnRouteExposure(1.01, 5)
-    expect(result.certainLosses).toBe(1)
-    expect(result.allLost).toBe(false)
+  it('exposure immediately above first threshold: 1 estimated loss', () => {
+    const result = presentEnRouteExposure(1.01, 5, FULL)
+    expect(result.estimatedLosses).toBe(1)
+    expect(result.allLostEstimated).toBe(false)
     expect(result.progressToNext).toBeCloseTo(0.01, 5)
+    expect(result.level).toBe('moderate')
   })
 
-  it('exposure at exact threshold: 1 certain loss, 0 progress', () => {
-    const result = presentEnRouteExposure(1.0, 5)
-    expect(result.certainLosses).toBe(1)
-    expect(result.allLost).toBe(false)
+  it('exposure at exact threshold: 1 estimated loss, 0 progress', () => {
+    const result = presentEnRouteExposure(1.0, 5, FULL)
+    expect(result.estimatedLosses).toBe(1)
+    expect(result.allLostEstimated).toBe(false)
     expect(result.progressToNext).toBeCloseTo(0, 5)
   })
 
   it('multiple loss thresholds: exposure 3.7 with count 5', () => {
-    const result = presentEnRouteExposure(3.7, 5)
-    expect(result.certainLosses).toBe(3)
-    expect(result.allLost).toBe(false)
+    const result = presentEnRouteExposure(3.7, 5, FULL)
+    expect(result.estimatedLosses).toBe(3)
+    expect(result.allLostEstimated).toBe(false)
     expect(result.progressToNext).toBeCloseTo(0.7, 5)
+    expect(result.level).toBe('high') // >= 1.5
   })
 
-  it('exposure exceeds mission size: all lost, capped at count', () => {
-    const result = presentEnRouteExposure(10.0, 3)
-    expect(result.certainLosses).toBe(3)
-    expect(result.allLost).toBe(true)
+  it('exposure exceeds mission size: all lost estimated, capped at count', () => {
+    const result = presentEnRouteExposure(10.0, 3, FULL)
+    expect(result.estimatedLosses).toBe(3)
+    expect(result.allLostEstimated).toBe(true)
     expect(result.progressToNext).toBe(1)
+    expect(result.level).toBe('high')
   })
 
-  it('exposure equals mission size: all lost', () => {
-    const result = presentEnRouteExposure(3.0, 3)
-    expect(result.certainLosses).toBe(3)
-    expect(result.allLost).toBe(true)
+  it('exposure equals mission size: all lost estimated', () => {
+    const result = presentEnRouteExposure(3.0, 3, FULL)
+    expect(result.estimatedLosses).toBe(3)
+    expect(result.allLostEstimated).toBe(true)
   })
 
-  it('zero exposure: no losses, no progress', () => {
-    const result = presentEnRouteExposure(0, 5)
-    expect(result.certainLosses).toBe(0)
-    expect(result.allLost).toBe(false)
+  it('zero exposure with full intel: low level, no losses, no progress', () => {
+    const result = presentEnRouteExposure(0, 5, FULL)
+    expect(result.estimatedLosses).toBe(0)
+    expect(result.allLostEstimated).toBe(false)
     expect(result.progressToNext).toBe(0)
+    expect(result.level).toBe('low')
+  })
+
+  it('zero exposure with ZERO intel: unknown — never presented as safe', () => {
+    const result = presentEnRouteExposure(0, 5, 0)
+    expect(result.level).toBe('unknown')
+    expect(result.estimatedLosses).toBe(0)
   })
 
   it('different mission quantities: same exposure, different outcomes', () => {
     const exposure = 2.5
-    const small = presentEnRouteExposure(exposure, 2)
-    const large = presentEnRouteExposure(exposure, 5)
+    const small = presentEnRouteExposure(exposure, 2, FULL)
+    const large = presentEnRouteExposure(exposure, 5, FULL)
     // Same exposure, but small mission loses all, large mission loses 2
-    expect(small.allLost).toBe(true)
-    expect(small.certainLosses).toBe(2)
-    expect(large.allLost).toBe(false)
-    expect(large.certainLosses).toBe(2)
+    expect(small.allLostEstimated).toBe(true)
+    expect(small.estimatedLosses).toBe(2)
+    expect(large.allLostEstimated).toBe(false)
+    expect(large.estimatedLosses).toBe(2)
     expect(large.progressToNext).toBeCloseTo(0.5, 5)
   })
 
-  it('certain losses never exceed mission size', () => {
+  it('estimated losses never exceed mission size', () => {
     for (const count of [1, 2, 3, 5, 10]) {
       for (const exposure of [0, 0.5, 1, 1.5, 3, 7, 100]) {
-        const result = presentEnRouteExposure(exposure, count)
-        expect(result.certainLosses).toBeLessThanOrEqual(count)
-        expect(result.certainLosses).toBeGreaterThanOrEqual(0)
+        const result = presentEnRouteExposure(exposure, count, FULL)
+        expect(result.estimatedLosses).toBeLessThanOrEqual(count)
+        expect(result.estimatedLosses).toBeGreaterThanOrEqual(0)
       }
     }
+  })
+
+  it('low confidence never yields a confirmed-safe level regardless of exposure', () => {
+    for (const exposure of [0, 0.1, 0.49, 2, 100]) {
+      const result = presentEnRouteExposure(exposure, 5, 0.29)
+      expect(result.level).toBe('unknown')
+    }
+    // exactly at threshold — sufficient
+    expect(presentEnRouteExposure(0, 5, 0.3).level).toBe('low')
+  })
+
+  it('presentation API carries no certainty claims (no certainLosses field)', () => {
+    const result = presentEnRouteExposure(2.5, 5, FULL) as unknown as Record<string, unknown>
+    expect('certainLosses' in result).toBe(false)
+    expect('allLost' in result).toBe(false)
   })
 })
 
@@ -215,15 +249,24 @@ describe('REVIEW-002B Phase C: cache invalidation', () => {
     clearExposureCache()
     const before = estimateEnRouteLosses(s, target, dt)
 
-    // Change hidden actual zone strength — player intel unchanged
+    // Change hidden actual zone strength — player intel unchanged.
+    // REVIEW-002C Issue 2: estimate must be IDENTICAL even with cache cleared,
+    // proving the computation never reads hidden zone.strength/airDefense.
     for (const t of s.targets) {
       t.zone.strength = 1.0
       t.airDefense = 1.0
     }
-    // NOTE: we do NOT clear cache — intel hash hasn't changed
+    clearExposureCache()
     const after = estimateEnRouteLosses(s, target, dt)
-    // Estimate uses intel (knownAirDefense × confidence), not actual strength
-    // So the estimate should be based on intel, not hidden values
-    expect(typeof after).toBe('number')
+    expect(after).toBe(before)
+
+    // And hidden strength zero → positive must equally not matter
+    for (const t of s.targets) {
+      t.zone.strength = 0
+      t.airDefense = 0
+    }
+    clearExposureCache()
+    const afterZero = estimateEnRouteLosses(s, target, dt)
+    expect(afterZero).toBe(before)
   })
 })
