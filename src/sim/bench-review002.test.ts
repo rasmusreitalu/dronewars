@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest'
-import { writeFileSync } from 'fs'
 import { createInitialState, planMission, estimateRisk, clearExposureCache } from './index'
+import { writeTestOutput } from './testOutput'
 
 // REVIEW-002 Phase A: Reproducible performance benchmark.
 // Seed 123, Veteran, SAM Battery Alpha / Air Base 11 / Air Base 8, all 3 drone types.
@@ -61,8 +61,8 @@ describe('REVIEW-002 performance benchmark', () => {
       results.targets.push(targetResult)
     }
 
-    const outPath = process.env.BENCH_OUTPUT || 'C:\\DroneWars-review-work\\bench-baseline.json'
-    writeFileSync(outPath, JSON.stringify(results, null, 2))
+    // REVIEW-002C Issue 3B: portable output (DW_OUTPUT_DIR või <repo>/.test-output/)
+    const outPath = writeTestOutput('bench-baseline.json', results)
     console.error(`Benchmark written to ${outPath}`)
     for (const t of results.targets) {
       for (const d of t.droneTypes) {

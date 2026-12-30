@@ -7,6 +7,7 @@ dist
 .wrangler/
 balance-last-run.json
 balance-sweep-results.json
+.test-output/
 asset_import/
 # Local secrets written by `elevenlabs onboard`
 /.env

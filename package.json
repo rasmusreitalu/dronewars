@@ -7,8 +7,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run src",
+    "test": "vitest run src --exclude **/*.bulk.test.ts",
     "test:all": "vitest run",
+    "validate:maps": "vitest run src/sim/mapgen.bulk.test.ts",
+    "collect:baseline": "vitest run src/sim/balance/collect-baseline.bulk.test.ts",
+    "test:browser": "python tests/browser/DroneWars-browser-regression.py",
     "balance:sweep": "vitest run balance",
     "deploy:dev": "npm run build && wrangler pages deploy dist --project-name=dronewars-dev",
     "deploy:live": "npm run build && wrangler pages deploy dist --project-name=dronewars"
