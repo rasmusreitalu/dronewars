@@ -58,6 +58,16 @@ export default function App() {
   const { state, alpha, version } = useGameSnapshot(store)
   useGameLoop(store)
 
+  // E2E/browser regression test hook (REVIEW-002B): exposes store for Playwright.
+  // Vite dev HMR timestamps create separate module instances, so prototype
+  // patching from tests is unreliable. Dev-only, harmless in production build.
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      ;(window as any).__dwStore = store
+      ;(window as any).__dwState = () => store.getSnapshot().state
+    }
+  }, [store])
+
   // Raskusaste (uus stsenaarium valib popup'is koos seed'iga)
   const [difficulty, setDifficulty] = useState<Difficulty>('veteran')
 
