@@ -132,6 +132,13 @@ export default function App() {
   const [destructionQueue, setDestructionQueue] = useState<string[]>([])
   const seenDestroyedRef = useRef<Set<string>>(new Set())
   const lastSeedRef = useRef<number | null>(null)
+  // Owner'i soov: mäng pannakse animatsiooni ajaks PAUSILE ja jätkatakse
+  // pärast akna sulgemist (OK/ack) — AINULT kui mäng enne jooksis (kui
+  // kasutaja oli juba ise pausinud, jääb pausile). See kõrvaldab ka
+  // jõnksutamise peamise põhjuse: pausil store EI emiteeri → React ei
+  // renderda modali taga iga frame → animatsioon mängib sujuvalt.
+  const resumeAfterDestructionRef = useRef(false)
+  const prevQueueLenRef = useRef(0)
 
   useEffect(() => {
     // Uus kampaania (uus seed või tick nullitud) → nullime jälgimise
@@ -139,6 +146,8 @@ export default function App() {
       lastSeedRef.current = state.map.seed
       seenDestroyedRef.current = new Set(state.targets.filter((tt) => tt.destroyed).map((tt) => tt.id))
       setDestructionQueue([])
+      resumeAfterDestructionRef.current = false
+      prevQueueLenRef.current = 0
       return
     }
     const newly: string[] = []
@@ -149,11 +158,36 @@ export default function App() {
       }
     }
     if (newly.length > 0 && animationsEnabled && !state.gameOver && state.started) {
+      // Esimese akna avanemisel pausi mäng (kui see jooksis)
+      if (destructionQueue.length === 0) {
+        if (!state.paused) {
+          resumeAfterDestructionRef.current = true
+          store.togglePause()
+        } else {
+          resumeAfterDestructionRef.current = false // kasutaja pausis ise enne
+        }
+      }
       // max 8 akent järjekorras — ülejäänud jäävad event log'i
       setDestructionQueue((q) => [...q, ...newly].slice(-8))
     }
     // Mängu lõpp → sulge animatsiooniaken (game over ekraan on prioriteet)
     if (state.gameOver) setDestructionQueue([])
+  })
+
+  // Kui järjekord tühjeneb (viimane aken suleti) → jätka mängu, kui see
+  // enne animatsiooni jooksis. NB: ref'i EI tohi nullida lihtsalt len===0
+  // pealt — sama render'i closure näeb veel vana tühja järjekorda hetkel,
+  // kui paus alles algatati (see kustutaks ref'i enne modali avanemist).
+  useEffect(() => {
+    const len = destructionQueue.length
+    if (prevQueueLenRef.current > 0 && len === 0) {
+      // Järjekord JUST tühjenes
+      if (resumeAfterDestructionRef.current && !state.gameOver && state.paused) {
+        store.togglePause()
+      }
+      resumeAfterDestructionRef.current = false
+    }
+    prevQueueLenRef.current = len
   })
 
   const destructionTargetId = destructionQueue[0] ?? null
@@ -167,6 +201,14 @@ export default function App() {
       setDestructionQueue((q) => q.slice(1))
     }
   })
+
+  // Stabiilsed callback'id — DestructionScene on memo'itud, et 3D alam puu
+  // ei renderduks uuesti iga App render'i peale (sujuva animatsiooni jaoks)
+  const closeDestruction = useCallback(() => setDestructionQueue((q) => q.slice(1)), [])
+  const disableDestruction = useCallback(() => {
+    setAnimationsEnabled(false)
+    setDestructionQueue([])
+  }, [])
 
   // DW09: kui relokeeritav FOB hävib (või kaob), tühista relokatsioonirežiim
   useEffect(() => {
@@ -985,11 +1027,8 @@ export default function App() {
       {destructionTarget && (
         <DestructionScene
           target={destructionTarget}
-          onClose={() => setDestructionQueue((q) => q.slice(1))}
-          onDisable={() => {
-            setAnimationsEnabled(false)
-            setDestructionQueue([])
-          }}
+          onClose={closeDestruction}
+          onDisable={disableDestruction}
         />
       )}
     </div>

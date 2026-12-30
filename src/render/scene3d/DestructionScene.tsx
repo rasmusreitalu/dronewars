@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { VideoOff } from 'lucide-react'
 import { Target } from '../../sim'
@@ -811,7 +811,10 @@ function GenericSceneContent({ smokeTexture }: { smokeTexture: THREE.Texture }) 
 }
 
 // --- Akna komponent ------------------------------------------------------------
-export function DestructionScene({ target, onClose, onDisable }: Props) {
+// memo: mäng on animatsiooni ajal pausil, aga kasutaja tegevused võivad siiski
+// emiteerida — memo + stabiilsed callback'id hoiavad 3D alam puu renderdamast
+// uuesti (jõnksutamise vältimine).
+export const DestructionScene = memo(function DestructionScene({ target, onClose, onDisable }: Props) {
   const { t, lang } = useI18n()
   const kindLabel = KIND_LABEL[lang][target.kind]
   // Rändom tekstid valitakse ÜKS kord akna avanemisel
@@ -902,4 +905,4 @@ export function DestructionScene({ target, onClose, onDisable }: Props) {
       </div>
     </div>
   )
-}
+})
