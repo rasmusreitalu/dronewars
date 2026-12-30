@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Send, Target as TargetIcon } from 'lucide-react'
-import { GameState, SIM_TICK_MS, Target, planMission } from '../sim'
+import { GameState, SIM_TICK_MS, Target, planMission, presentEnRouteExposure } from '../sim'
 import { GameStore } from '../game/store'
 import { KIND_LABEL, translateError, useI18n } from '../i18n'
 
@@ -171,47 +171,93 @@ export function MissionPanel({ state, store, target, version }: Props) {
                 <span className="micro">{t('cc.flightTime')}</span>
                 <span className="mono">~{Math.round((selectedPlan.etaTicks * SIM_TICK_MS) / 1000)} s</span>
               </div>
-              {/* REVIEW-002 Phase B: aus riski esitus — en-route on deterministlik
-                  exposure counter (eeldatav kaotuste arv, MITTE tõenäosus),
-                  terminal on tõeline tõenäosus drooni kohta. */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                <span className="micro" title={t('cc.enRouteLossesHint')}>
-                  {t('cc.enRouteLosses')}
-                </span>
-                <span
-                  className="mono"
-                  style={{
-                    color:
-                      selectedPlan.enRouteLosses >= 1
-                        ? 'var(--red)'
-                        : selectedPlan.enRouteLosses > 0.1
-                          ? 'var(--amber)'
-                          : 'var(--text-dim)',
-                  }}
-                >
-                  {selectedPlan.enRouteLosses < 0.01
-                    ? t('cc.negligible')
-                    : `${selectedPlan.enRouteLosses.toFixed(2)} / ${count}`}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
-                <span className="micro" title={t('cc.terminalRiskHint')}>
-                  {t('cc.terminalRisk')}
-                </span>
-                <span
-                  className="mono"
-                  style={{
-                    color:
-                      selectedPlan.terminalRisk > 0.5
-                        ? 'var(--red)'
-                        : selectedPlan.terminalRisk > 0.2
-                          ? 'var(--amber)'
-                          : 'var(--text-dim)',
-                  }}
-                >
-                  {Math.round(selectedPlan.terminalRisk * 100)}%
-                </span>
-              </div>
+              {/* REVIEW-002B Issue 2: aus riski esitus.
+                  En-route: deterministlik exposure counter — näitame KINDLAID
+                  kaotusi (täis droonid) + edenemist järgmise läveni, MITTE
+                  murdarvulist "eeldatavat kaotust".
+                  Terminal: õhutõrje HINNANG (knownAirDefense, cap 0.95) EI
+                  korrutata confidence'iga — confidence näitab hinnangul
+                  usaldusväärsust, mitte ohu taset. Madala confidence'iga
+                  kuvatakse "andmed puuduvad" selle asemel et ohtu 0-ks teha. */}
+              {(() => {
+                const exposure = presentEnRouteExposure(selectedPlan.enRouteLosses, count)
+                const confidence = target.intel.confidence
+                const CONFIDENCE_THRESHOLD = 0.3
+                const intelSufficient = confidence >= CONFIDENCE_THRESHOLD
+                return (
+                  <>
+                    {/* En-route: kindlad kaotused + edenemine */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
+                      <span className="micro" title={t('cc.enRouteLossesHint')}>
+                        {t('cc.enRouteThreat')}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          color:
+                            exposure.allLost
+                              ? 'var(--red)'
+                              : exposure.certainLosses > 0
+                                ? 'var(--red)'
+                                : exposure.progressToNext > 0.5
+                                  ? 'var(--amber)'
+                                  : 'var(--text-dim)',
+                        }}
+                      >
+                        {exposure.allLost
+                          ? t('cc.allLostEnRoute')
+                          : exposure.certainLosses > 0
+                            ? `${exposure.certainLosses} ${t('cc.certainLosses')} (${Math.round(exposure.progressToNext * 100)}%)`
+                            : exposure.progressToNext > 0.01
+                              ? `${Math.round(exposure.progressToNext * 100)}% ${t('cc.toFirstLoss')}`
+                              : t('cc.negligible')}
+                      </span>
+                    </div>
+                    {/* Terminal: õhutõrje hinnang + confidence eraldi */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
+                      <span className="micro" title={t('cc.terminalRiskHint')}>
+                        {t('cc.terminalRisk')}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          color: !intelSufficient
+                            ? 'var(--text-dim)'
+                            : selectedPlan.terminalRisk > 0.5
+                              ? 'var(--red)'
+                              : selectedPlan.terminalRisk > 0.2
+                                ? 'var(--amber)'
+                                : 'var(--text-dim)',
+                        }}
+                      >
+                        {intelSufficient
+                          ? `≈${Math.round(selectedPlan.terminalRisk * 100)}%`
+                          : t('cc.dataInsufficient')}
+                      </span>
+                    </div>
+                    {/* Intel confidence — eraldi real, ei mõjuta ohu hinnangut */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
+                      <span className="micro" title={t('cc.intelConfidenceHint')}>
+                        {t('cc.intelConfidence')}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          color:
+                            confidence >= 0.7
+                              ? 'var(--green)'
+                              : confidence >= 0.3
+                                ? 'var(--amber)'
+                                : 'var(--red)',
+                        }}
+                      >
+                        {Math.round(confidence * 100)}%
+                        {confidence < CONFIDENCE_THRESHOLD ? ` (${t('cc.low')})` : ''}
+                      </span>
+                    </div>
+                  </>
+                )
+              })()}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
                 <span className="micro">{t('cc.stockRange')}</span>
                 <span className="mono">
