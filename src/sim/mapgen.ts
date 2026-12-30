@@ -169,6 +169,26 @@ function valueNoise(rng: RngState, cellsX: number, cellsY: number, gridN: number
 // Math.hypot kaugust — sama semantika mida launchMission() kasutab.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Fallback loendurid (REVIEW-002C Issue 1): valideerimise aruandluse jaoks.
+// Puhtalt diagnostilised — ei mõjuta determinismi ega generation'i tulemust.
+// ---------------------------------------------------------------------------
+export const mapgenStats = {
+  cityGridFallbacks: 0,
+  targetGridFallbacks: 0,
+  starterPairGridFallbacks: 0,
+  finalTargetRelocations: 0,
+  regenerationAttempts: 0,
+}
+
+export function resetMapgenStats(): void {
+  mapgenStats.cityGridFallbacks = 0
+  mapgenStats.targetGridFallbacks = 0
+  mapgenStats.starterPairGridFallbacks = 0
+  mapgenStats.finalTargetRelocations = 0
+  mapgenStats.regenerationAttempts = 0
+}
+
 /** Minimaalne tegelik route pikkus ükskõik millisest linnast sihtmärgini. */
 function minRouteLengthToAnyCity(cityPositions: Vec2[], targetPos: Vec2): number {
   if (cityPositions.length === 0) return Infinity
@@ -180,8 +200,12 @@ function hasLaunchableShrike(cityPositions: Vec2[], targets: Target[], shrikeRan
   return targets.some((t) => minRouteLengthToAnyCity(cityPositions, t.pos) <= shrikeRange)
 }
 
-export function generateWorld(seed: number): { map: GameMap; cities: City[]; targets: Target[] } {
-  const rng = createRng(seed)
+// ---------------------------------------------------------------------------
+// generateWorldAttempt: ÜKS generation katse antud RNG voost.
+// REVIEW-002C Issue 1: wrapper generateWorld() valideerib tulemuse ja teeb
+// vajadusel deterministliku piiratud uuestigeneration'i — vt lõppu.
+// ---------------------------------------------------------------------------
+function generateWorldAttempt(rng: RngState): { map: GameMap; cities: City[]; targets: Target[] } {
   const cellsX = 192
   const cellsY = 128
 
@@ -234,6 +258,7 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
       // Deterministlik bounded fallback: grid-search üle kehtiva ala,
       // vali kandidaat, mille minimaalne kaugus olemasolevatesse linnadesse
       // on suurim. RNG-d ei tarbita — deterministlik sama seed'i jaoks.
+      mapgenStats.cityGridFallbacks++
       let bestPos: Vec2 = { x: 150, y: 100 }
       let bestMinDist = -1
       for (let gy = 100; gy <= WORLD_H - 100; gy += 40) {
@@ -286,6 +311,7 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
     if (!found) {
       // REVIEW-002 C2: deterministlik bounded fallback — grid-search ida alas,
       // maksimeerib minimaalse kauguse olemasolevatesse sihtmärkidesse.
+      mapgenStats.targetGridFallbacks++
       let bestPos: Vec2 = { x: WORLD_W - 200, y: 100 }
       let bestMinDist = -1
       for (let gy = 100; gy <= WORLD_H - 100; gy += 40) {
@@ -338,7 +364,9 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
     })
   }
 
-  const map: GameMap = { seed, cellsX, cellsY, heightmap, front, borderOffset }
+  // map.seed täidetakse wrapper'is (generateWorld) algse seed'iga —
+  // attempt'i RNG võib tulla derived seed'ist (regeneratsioon).
+  const map: GameMap = { seed: 0, cellsX, cellsY, heightmap, front, borderOffset }
 
   // Garanteeritud rindelähedane paar (~450 km, Shrike'i ulatuses): alati
   // vähemalt üks sihtmärk, millele ulatub ka lühima ulatusega vahend.
@@ -371,6 +399,7 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
 
   // REVIEW-002 C2: deterministlik bounded fallback kui juhuslikud katsed ebaõnnestusid.
   if (!starterPlaced) {
+    mapgenStats.starterPairGridFallbacks++
     // Samm 1: grid-search y0 üle kogu kaardi — leia koht, kus MÕLEMAD
     // spacing piirangud on täidetud. Kui sellist kohta pole, vali vähima
     // rikkumisega koht.
@@ -424,6 +453,7 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
   // mitte sirget Math.hypot kaugust — sama semantika mida launchMission() kasutab.
   // Kui mitte, liiguta targets[0] MÕNE linna lähedale kehtivasse kohta.
   if (!starterPlaced) {
+    mapgenStats.finalTargetRelocations++
     const SHRIKE_RANGE = 800
     const cityPositions = cities.map((c) => c.pos)
     const hasStarter = hasLaunchableShrike(cityPositions, targets, SHRIKE_RANGE)
@@ -468,6 +498,147 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
   }
 
   return { map, cities, targets }
+}
+
+// ---------------------------------------------------------------------------
+// REVIEW-002C Issue 1: kohustuslik invariantide valideerimine + deterministlik
+// piiratud final recovery. MITTE KUNAGI ei aktsepteerita vaikselt kaarti,
+// mis rikub nõutud invarianti.
+// ---------------------------------------------------------------------------
+
+export interface WorldValidation {
+  valid: boolean
+  violations: string[]
+}
+
+/**
+ * Valideerib KÕIK nõutud kaardi invariandid enne kaardi tagastamist:
+ * - linnade (12) ja sihtmärkide (40) arvud
+ * - minimaalsed vahekaugused: linnad ≥225 km, sihtmärgid ≥175 km
+ * - õige rindepoolne paigutus (linnad läänes, sihtmärgid idas) ja piirid
+ * - tsooni koordinaadid = sihtmärgi koordinaadid
+ * - kaardi dimensioonid
+ * - vähemalt üks tegelikult käivitatav Shrike'i starter missioon
+ *   (TEGELIK kumer route geomeetria, sama mis launchMission kasutab)
+ */
+export function validateWorldMap(
+  map: GameMap,
+  cities: City[],
+  targets: Target[],
+  shrikeRange = 800,
+): WorldValidation {
+  const violations: string[] = []
+  const EPS = 1e-6
+
+  if (cities.length !== 12) violations.push(`city count ${cities.length} != 12`)
+  if (targets.length !== 40) violations.push(`target count ${targets.length} != 40`)
+  if (map.heightmap.length !== map.cellsX * map.cellsY) {
+    violations.push(`heightmap length ${map.heightmap.length} != ${map.cellsX * map.cellsY}`)
+  }
+
+  // Linnade vahekaugused ≥ 225 km
+  for (let i = 0; i < cities.length; i++) {
+    for (let j = i + 1; j < cities.length; j++) {
+      const d = Math.hypot(cities[i].pos.x - cities[j].pos.x, cities[i].pos.y - cities[j].pos.y)
+      if (d < 225 - EPS) {
+        violations.push(`city pair ${cities[i].id}/${cities[j].id} dist ${d.toFixed(2)} < 225`)
+      }
+    }
+  }
+
+  // Sihtmärkide vahekaugused ≥ 175 km
+  for (let i = 0; i < targets.length; i++) {
+    for (let j = i + 1; j < targets.length; j++) {
+      const d = Math.hypot(targets[i].pos.x - targets[j].pos.x, targets[i].pos.y - targets[j].pos.y)
+      if (d < 175 - EPS) {
+        violations.push(`target pair ${targets[i].id}/${targets[j].id} dist ${d.toFixed(2)} < 175`)
+      }
+    }
+  }
+
+  // Linnad: lääne pool rinnet, kehtivates piirides
+  for (const c of cities) {
+    if (c.pos.y < 100 - EPS || c.pos.y > WORLD_H - 100 + EPS) {
+      violations.push(`city ${c.id} y ${c.pos.y.toFixed(1)} out of bounds`)
+    }
+    if (c.pos.x < 100 - EPS) {
+      violations.push(`city ${c.id} x ${c.pos.x.toFixed(1)} < 100`)
+    }
+    if (c.pos.x >= frontX(map.front, c.pos.y)) {
+      violations.push(`city ${c.id} not west of front (x=${c.pos.x.toFixed(1)})`)
+    }
+  }
+
+  // Sihtmärgid: ida pool rinnet, kehtivates piirides, tsoon = positsioon
+  for (const t of targets) {
+    if (t.pos.y < 100 - EPS || t.pos.y > WORLD_H - 100 + EPS) {
+      violations.push(`target ${t.id} y ${t.pos.y.toFixed(1)} out of bounds`)
+    }
+    if (t.pos.x > WORLD_W - 100 + EPS) {
+      violations.push(`target ${t.id} x ${t.pos.x.toFixed(1)} > ${WORLD_W - 100}`)
+    }
+    if (t.pos.x <= frontX(map.front, t.pos.y)) {
+      violations.push(`target ${t.id} not east of front (x=${t.pos.x.toFixed(1)})`)
+    }
+    if (t.zone.x !== t.pos.x || t.zone.y !== t.pos.y) {
+      violations.push(`target ${t.id} zone coords != pos`)
+    }
+  }
+
+  // Starter opportunity: vähemalt üks Shrike'i launch tegeliku route geomeetriaga
+  const cityPositions = cities.map((c) => c.pos)
+  if (!hasLaunchableShrike(cityPositions, targets, shrikeRange)) {
+    violations.push(`no launchable Shrike starter (range ${shrikeRange} km, actual route geometry)`)
+  }
+
+  return { valid: violations.length === 0, violations }
+}
+
+/** Maksimum generation katset ühe seed'i kohta (deterministlik, piiratud). */
+const MAX_GENERATION_ATTEMPTS = 24
+
+/**
+ * Deterministlik derived seed regeneratsiooni katseks.
+ * Sama (seed, attempt) → alati sama derived seed. Erineb algsest seed'ist.
+ */
+function deriveAttemptSeed(seed: number, attempt: number): number {
+  let h = (seed ^ Math.imul(attempt + 1, 0x9e3779b9)) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0
+  h = (h ^ (h >>> 16)) >>> 0
+  if (h === seed >>> 0) h = (h + 0x9e3779b9) >>> 0
+  return h
+}
+
+/**
+ * Generation'i peakorraldaja (REVIEW-002C Issue 1).
+ *
+ * 1. Esimene katse kasutab TÄPSELT sama RNG voogu kui varem (createRng(seed)) —
+ *    kõik varem kehtivad kaardid säilivad baidi-pealt identsetena.
+ * 2. Tulemus valideeritakse KÕIKIDE invariantide suhtes (validateWorldMap).
+ * 3. Kui invariant on rikutud, tehakse deterministlik piiratud
+ *    regeneratsioon derived seed'idega (max MAX_GENERATION_ATTEMPTS katset).
+ * 4. Kui ÜKSKI katse ei anna kehtivat kaarti, VISKAB funktsioon vea —
+ *    vigast kaarti ei aktsepteerita kunagi vaikselt.
+ *
+ * map.seed jääb alati ALGSEKS seed'iks (väline identiteet, UI, cache key,
+ * baseline'id), kuigi ebaõnnestunud esmakatse korral pärineb terrain
+ * derived RNG voost.
+ */
+export function generateWorld(seed: number): { map: GameMap; cities: City[]; targets: Target[] } {
+  for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+    const attemptSeed = attempt === 0 ? seed : deriveAttemptSeed(seed, attempt)
+    const result = generateWorldAttempt(createRng(attemptSeed))
+    result.map.seed = seed
+    const validation = validateWorldMap(result.map, result.cities, result.targets)
+    if (validation.valid) {
+      if (attempt > 0) mapgenStats.regenerationAttempts += attempt
+      return result
+    }
+  }
+  throw new Error(
+    `generateWorld(seed=${seed}): no valid map after ${MAX_GENERATION_ATTEMPTS} bounded attempts`,
+  )
 }
 
 // Player assets available at start (R&D tree adds more later).
