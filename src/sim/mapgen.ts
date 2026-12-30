@@ -1,4 +1,5 @@
 import { createRng, nextRandom, range, RngState } from './rng'
+import { routeLengthFromPoints } from './routeGeometry'
 import {
   City,
   DroneType,
@@ -160,6 +161,23 @@ function valueNoise(rng: RngState, cellsX: number, cellsY: number, gridN: number
     }
   }
   return out
+}
+
+// ---------------------------------------------------------------------------
+// Starter opportunity helper (REVIEW-002B Issue 1)
+// Kasutab TEGELIKKU route pikkust (kumerat geomeetriat), mitte sirget
+// Math.hypot kaugust — sama semantika mida launchMission() kasutab.
+// ---------------------------------------------------------------------------
+
+/** Minimaalne tegelik route pikkus ükskõik millisest linnast sihtmärgini. */
+function minRouteLengthToAnyCity(cityPositions: Vec2[], targetPos: Vec2): number {
+  if (cityPositions.length === 0) return Infinity
+  return routeLengthFromPoints(cityPositions, targetPos)
+}
+
+/** Kas eksisteerib vähemalt üks sihtmärk, millele Shrike tegelikult ulatub? */
+function hasLaunchableShrike(cityPositions: Vec2[], targets: Target[], shrikeRange: number): boolean {
+  return targets.some((t) => minRouteLengthToAnyCity(cityPositions, t.pos) <= shrikeRange)
 }
 
 export function generateWorld(seed: number): { map: GameMap; cities: City[]; targets: Target[] } {
@@ -402,19 +420,19 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
 
   // Samm 2 (final fallback): kui ikka veel starter pair'i pole paigaldatud,
   // kontrolli kas MÕNI sihtmärk on juba Shrike'i ulatuses (800km) MÕnest linnast.
+  // REVIEW-002B Issue 1: kasutab TEGELIKKU route pikkust (kumerat geomeetriat),
+  // mitte sirget Math.hypot kaugust — sama semantika mida launchMission() kasutab.
   // Kui mitte, liiguta targets[0] MÕNE linna lähedale kehtivasse kohta.
-  // REVIEW-002: rinne buffer on siin +50 (mitte +150 nagu tavalisel placement'il),
-  // sest muidu võivad linnad (x≤600) ja rinne (x~1200+) olla liiga kaugel.
   if (!starterPlaced) {
     const SHRIKE_RANGE = 800
-    const hasStarter = targets.some((t) =>
-      cities.some((c) => Math.hypot(c.pos.x - t.pos.x, c.pos.y - t.pos.y) <= SHRIKE_RANGE),
-    )
+    const cityPositions = cities.map((c) => c.pos)
+    const hasStarter = hasLaunchableShrike(cityPositions, targets, SHRIKE_RANGE)
     if (!hasStarter) {
-      // Laiem grid-search: proovi KÕIKI linnu, lõdvem rinne buffer (+50),
-      // et mahutada sihtmärk Shrike'i ulatusse ka siis, kui rinne on kaugel idas.
+      // Grid-search: proovi KÕIKI linnu, lõdvem rinne buffer (+50).
+      // REVIEW-002B: kandidaatide hindamine kasutab TEGELIKKU route pikkust
+      // (mitte sirget kaugust) — nii range kontroll kui "parima" valik.
       let bestPos: Vec2 | null = null
-      let bestDist = Infinity
+      let bestRouteLen = Infinity
       for (const city of cities) {
         for (let angle = 0; angle < 360; angle += 5) {
           for (let dist = 200; dist <= 780; dist += 20) {
@@ -428,8 +446,11 @@ export function generateWorld(seed: number): { map: GameMap; cities: City[]; tar
               .slice(1)
               .every((t) => Math.hypot(t.pos.x - tx, t.pos.y - ty) >= 175)
             if (!ok) continue
-            if (dist < bestDist) {
-              bestDist = dist
+            // Tegelik route pikkus lähimast linnast kandidaadini
+            const routeLen = routeLengthFromPoints(cityPositions, { x: tx, y: ty })
+            if (routeLen > SHRIKE_RANGE) continue
+            if (routeLen < bestRouteLen) {
+              bestRouteLen = routeLen
               bestPos = { x: tx, y: ty }
             }
           }

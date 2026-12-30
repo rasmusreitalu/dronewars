@@ -15,6 +15,15 @@ import {
   frontX,
 } from './types'
 import { DRONE_TYPES, ENEMY_TYPES, generateWorld } from './mapgen'
+import {
+  buildRouteFromPoints,
+  cumLengths,
+  dist,
+  pointAtRoute,
+} from './routeGeometry'
+
+// Re-export pointAtRoute for backward compatibility (MapView imports from sim)
+export { pointAtRoute } from './routeGeometry'
 
 // ---------------------------------------------------------------------------
 // Konstandid
@@ -298,34 +307,6 @@ export function cityTerminalAD(city: City): number {
   return (0.2 + 0.1 * city.adLevel) * (city.hp / city.maxHp)
 }
 
-function dist(a: Vec2, b: Vec2): number {
-  return Math.hypot(a.x - b.x, a.y - b.y)
-}
-
-/** Punkti asukoht mööda route'i läbitud kauguse järgi. */
-export function pointAtRoute(route: Vec2[], cum: number[], d: number): Vec2 {
-  if (route.length === 0) return { x: 0, y: 0 }
-  if (d <= 0) return route[0]
-  const total = cum[cum.length - 1]
-  if (d >= total) return route[route.length - 1]
-  let i = 0
-  while (i < cum.length - 1 && cum[i + 1] < d) i++
-  const segLen = cum[i + 1] - cum[i]
-  const t = segLen > 0 ? (d - cum[i]) / segLen : 0
-  return {
-    x: route[i].x + (route[i + 1].x - route[i].x) * t,
-    y: route[i].y + (route[i + 1].y - route[i].y) * t,
-  }
-}
-
-function cumLengths(route: Vec2[]): number[] {
-  const cum = [0]
-  for (let i = 1; i < route.length; i++) {
-    cum.push(cum[i - 1] + dist(route[i - 1], route[i]))
-  }
-  return cum
-}
-
 /** Kõik punktid, kust mängija missioone käivitada saab: linnad + operatiivsed FOB-id. */
 function launchPoints(state: GameState): Vec2[] {
   const pts: Vec2[] = state.cities.filter((c) => !c.destroyed).map((c) => c.pos)
@@ -336,23 +317,11 @@ function launchPoints(state: GameState): Vec2[] {
   return pts
 }
 
-/** Ehita teekond lähimast stardipunktist (linn/FOB) sihtmärgini (kerge kaarevus). */
+/** Ehita teekond lähimast stardipunktist (linn/FOB) sihtmärgini (kerge kaarevus).
+ *  Kasutab jagatud routeGeometry moodulit — sama geomeetria mida mapgen
+ *  starter opportunity valideerimiseks kasutab (REVIEW-002B Issue 1). */
 function buildRoute(state: GameState, target: Target): { route: Vec2[]; cum: number[]; length: number } {
-  const pts = launchPoints(state)
-  let best = pts[0]
-  let bestD = Infinity
-  for (const p of pts) {
-    const d = dist(p, target.pos)
-    if (d < bestD) {
-      bestD = d
-      best = p
-    }
-  }
-  const mid = { x: (best.x + target.pos.x) / 2, y: (best.y + target.pos.y) / 2 }
-  const offset = 150 * Math.sin(target.pos.x * 0.004 + target.pos.y * 0.005)
-  const route = [best, { x: mid.x, y: mid.y + offset }, target.pos]
-  const cum = cumLengths(route)
-  return { route, cum, length: cum[cum.length - 1] }
+  return buildRouteFromPoints(launchPoints(state), target.pos)
 }
 
 // --- Risk estimation (REVIEW-002 Phase A+B) -----------------------------------
@@ -455,13 +424,25 @@ export function estimateEnRouteLosses(
 }
 
 /**
- * Terminal interception probability per drone (REVIEW-002 Phase B).
- * This IS a true probability — the engine rolls nextRandom() < adChance
- * independently for each drone at the target. Uses only player-known intel.
+ * Terminal interception estimate per drone (REVIEW-002B Issue 2A).
+ * Returns the player-known air defence estimate capped at the engine's 0.95 max.
+ * NOT multiplied by intel confidence — confidence expresses reliability of the
+ * estimate, not the danger level. Unknown (low confidence) must NOT appear safe.
+ * The UI reads target.intel.confidence separately to communicate uncertainty.
+ * At full accurate intel this matches the engine's actual interception roll
+ * (Math.min(0.95, target.airDefense)) when knownAirDefense == airDefense.
  */
 export function estimateTerminalRisk(state: GameState, target: Target): number {
   if (target.destroyed) return 0
-  return Math.min(0.95, target.intel.knownAirDefense * target.intel.confidence)
+  return Math.min(0.95, target.intel.knownAirDefense)
+}
+
+/**
+ * Intel confidence for a target (0..1). Used by UI to communicate estimate
+ * reliability separately from the danger estimate itself.
+ */
+export function getIntelConfidence(target: Target): number {
+  return target.intel.confidence
 }
 
 /**
@@ -471,6 +452,26 @@ export function estimateTerminalRisk(state: GameState, target: Target): number {
  */
 export function estimateRisk(state: GameState, target: Target, droneType: DroneType): number {
   return Math.min(1, estimateEnRouteLosses(state, target, droneType))
+}
+
+/**
+ * Aus en-route exposure esitus (REVIEW-002B Issue 2B).
+ * Exposure counter on deterministlik: droon eemaldatakse iga kord kui counter
+ * ületab täisarvu. See EI ole statistiline eeldatav väärtus.
+ * Tagastab:
+ *   certainLosses — terved droonid, mis kindlasti kaovad (floor, cap count'ini)
+ *   progressToNext — 0..1 edenemine järgmise kaotuse läveni
+ *   allLost — true kui exposure >= count (kõik droonid kaovad teel)
+ */
+export function presentEnRouteExposure(
+  exposure: number,
+  count: number,
+): { certainLosses: number; progressToNext: number; allLost: boolean } {
+  const capped = Math.min(exposure, count)
+  const certainLosses = Math.floor(capped)
+  const allLost = exposure >= count
+  const progressToNext = allLost ? 1 : capped - certainLosses
+  return { certainLosses, progressToNext, allLost }
 }
 
 /** Planeeri missioon: kaugus, ETA, en-route kaotused ja terminali risk. */
