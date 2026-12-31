@@ -559,7 +559,7 @@ export default function App() {
         <h1 className="logo">
           <Crosshair size={18} strokeWidth={2.2} />
           DroneWars
-          <span className="logo-version">v0.3</span>
+          <span className="logo-version">v0.4</span>
         </h1>
         {/* Hoiatused header'i keskel – logo ja nuppude vahel (playtesti soov:
             varem olid eraldi bännerina header'i all) */}
@@ -976,7 +976,7 @@ export default function App() {
       {tutorialOpen && !state.started && !state.gameOver && (
         <ObjectivesOverlay
           onStart={() => {
-            audio.start() // kasutaja žest – muusika käivitub kui SEES (V5 esmalt)
+            audio.start() // kasutaja žest – muusika käivitub kui SEES (V4 esmalt)
             store.startCampaign()
             dismissTutorial()
           }}
