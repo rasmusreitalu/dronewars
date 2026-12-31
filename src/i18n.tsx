@@ -285,7 +285,6 @@ const EN: Record<string, string> = {
   'destr.disable': 'Disable animations',
   'destr.destroyedLabel': 'TARGET DESTROYED',
   'destr.cityLostLabel': 'CITY LOST',
-  'audio.test': 'Test sounds',
 
   // AboutPopup
   'about.intro':
@@ -619,7 +618,6 @@ const ET: Record<string, string> = {
   'destr.disable': 'Keela animatsioonid',
   'destr.destroyedLabel': 'SIHTMÄRK HÄVITATUD',
   'destr.cityLostLabel': 'LINN ON LANGENUD',
-  'audio.test': 'Testi helisid',
 
   // AboutPopup
   'about.intro':

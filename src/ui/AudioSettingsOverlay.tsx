@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import { Settings, SkipForward, Volume2, X } from 'lucide-react'
 import { audio } from '../audio/audio'
-import { DIALOGUE_FILES, SFX_FILES } from '../audio/eventSounds'
 import { useAudioSettings, useCurrentTrackName } from '../audio/useAudio'
 import { setAnimationsEnabled, useAnimationsEnabled } from '../render/scene3d/animationSettings'
 import { useI18n } from '../i18n'
@@ -18,7 +16,6 @@ export function AudioSettingsOverlay({ onClose }: Props) {
   const s = useAudioSettings()
   const animationsOn = useAnimationsEnabled()
   const trackName = useCurrentTrackName()
-  const [testLine, setTestLine] = useState(DIALOGUE_FILES[0].src)
 
   const slider = (label: string, value: number, onChange: (v: number) => void) => (
     <label style={{ display: 'block', marginBottom: 12 }}>
@@ -128,47 +125,6 @@ export function AudioSettingsOverlay({ onClose }: Props) {
         {slider(t('audio.volumeDialogue'), s.dialogueVolume, (v) =>
           audio.updateSettings({ dialogueVolume: v }),
         )}
-
-        {/* Testnupud – kuula ridu/efekte kohe, ilma mängu käivitamata */}
-        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 4 }}>
-          <div className="micro" style={{ marginBottom: 6 }}>
-            {t('audio.test')}
-          </div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            <select
-              data-focusable
-              value={testLine}
-              onChange={(e) => setTestLine(e.target.value)}
-              style={{ flex: 1, fontSize: 11, minWidth: 0 }}
-            >
-              {DIALOGUE_FILES.map((f) => (
-                <option key={f.src} value={f.src}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            <button
-              data-focusable
-              onClick={() => audio.playDialogue(testLine)}
-              title={t('audio.test')}
-              style={{ padding: '4px 10px', fontSize: 11 }}
-            >
-              ▶
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {SFX_FILES.map((f) => (
-              <button
-                key={f.src}
-                data-focusable
-                onClick={() => audio.playSfx(f.src)}
-                style={{ padding: '4px 10px', fontSize: 11 }}
-              >
-                ▶ {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
           <button data-focusable className="btn-primary" onClick={onClose}>

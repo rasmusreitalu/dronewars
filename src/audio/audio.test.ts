@@ -13,9 +13,9 @@ import {
 // ja saveSettings ei tohi visata.
 
 describe('audio playlist', () => {
-  it('first track is always Silent Front V4', () => {
+  it('first track is always Silent Front V5', () => {
     expect(nextTrackId(null, () => 0.99)).toBe(FIRST_TRACK_ID)
-    expect(FIRST_TRACK_ID).toBe('v4')
+    expect(FIRST_TRACK_ID).toBe('v5')
   })
 
   it('never repeats the same track twice in a row', () => {
@@ -32,11 +32,11 @@ describe('audio playlist', () => {
   it('random pick covers all other tracks', () => {
     const seen = new Set<string>()
     for (let i = 0; i < 200; i++) {
-      seen.add(nextTrackId('v4', () => (i * 0.37) % 1))
+      seen.add(nextTrackId('v5', () => (i * 0.37) % 1))
     }
     expect(seen.has('v2')).toBe(true)
-    expect(seen.has('v5')).toBe(true)
-    expect(seen.has('v4')).toBe(false)
+    expect(seen.has('v4')).toBe(true)
+    expect(seen.has('v5')).toBe(false)
   })
 
   it('all track src point to /audio/ mp3 files', () => {

@@ -976,7 +976,7 @@ export default function App() {
       {tutorialOpen && !state.started && !state.gameOver && (
         <ObjectivesOverlay
           onStart={() => {
-            audio.start() // kasutaja žest – muusika käivitub kui SEES (V4 esmalt)
+            audio.start() // kasutaja žest – muusika käivitub kui SEES (V5 esmalt)
             store.startCampaign()
             dismissTutorial()
           }}

@@ -3,7 +3,7 @@
 // Olulised omadused:
 //  - EI käivitu kunagi page load'il – ainult kasutaja žesti peale (brauseri
 //    autoplay policy + kasutaja soov: valik intro popup'is)
-//  - Esimene lugu on alati Silent Front V4; edasi random, aga mitte kunagi
+//  - Esimene lugu on alati Silent Front V5; edasi random, aga mitte kunagi
 //    sama lugu kaks korda järjest
 //  - Kolm volume bus'i: music / sfx / dialogue (eraldi sliders)
 //  - Seaded püsivad localStorage's ('dw_audio_v1')
@@ -41,11 +41,11 @@ export const TRACKS: Track[] = [
   { id: 'v5', name: 'Silent Front V5', src: '/audio/silent-front-v5.mp3' },
 ]
 
-export const FIRST_TRACK_ID = 'v4'
+export const FIRST_TRACK_ID = 'v5'
 
 /**
  * Puhas playlist-loogika (ilma Audio API-ta – ühikutestitav):
- * null → esimene lugu (V4); muidu random TEISTE lugude seast
+ * null → esimene lugu (V5); muidu random TEISTE lugude seast
  * (sama lugu ei kordu kunagi kaks korda järjest).
  */
 export function nextTrackId(currentId: string | null, rng: () => number): string {
