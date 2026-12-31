@@ -23,6 +23,8 @@ state inspection; they are excluded from production builds.
 Coverage (REVIEW-002C owner acceptance list):
   1. Search text input does not trigger game shortcuts.
   2. Launch plays one acknowledgement without the removed whoosh.
+  2b. First launch triggers preload of all 8 cinematic videos (resource
+      timing entries appear; page load itself loads none).
   3. Idle paused gameplay produces no continuous redraws.          (NEW 002C)
   4. Paused mission cancellation refreshes the map.
   5. Invalid fractional quantities are rejected.
@@ -117,6 +119,16 @@ def run(page, url):
           any(f.startswith('dlg-en-') for f in played) and 'sfx-launch.mp3' not in played, played)
     js("() => { if (!window.__dwState().paused) window.__dwStore.togglePause() }")
     page.wait_for_timeout(150)
+
+    # --- 2b. Esimese launch'i järel käivitatakse cinematic-videote preload ---
+    preloaded = 0
+    for _ in range(20):
+        page.wait_for_timeout(400)
+        preloaded = js("performance.getEntriesByType('resource').filter(e => e.name.includes('/cinematics/')).length")
+        if preloaded >= 8:
+            break
+    check('2b. Esimese rünnaku järel laetakse 8 videot preload cache-i',
+          preloaded >= 8, preloaded)
 
     # --- 3. Idle paused: no continuous redraws (REVIEW-002C) ---
     page.wait_for_timeout(600)  # laseme UI-l settida

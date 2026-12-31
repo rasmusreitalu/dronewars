@@ -8,6 +8,7 @@ import { GameAction } from './input/actions'
 import { MapView } from './render/map2d/MapView'
 import { AttackScene } from './render/scene3d/AttackScene'
 import { DestructionScene } from './render/scene3d/DestructionScene'
+import { preloadCinematics } from './render/scene3d/cinematics'
 import { setAnimationsEnabled, useAnimationsEnabled } from './render/scene3d/animationSettings'
 import { TargetListPanel } from './ui/TargetListPanel'
 import { MissionPanel } from './ui/MissionPanel'
@@ -227,6 +228,18 @@ export default function App() {
   useEffect(() => {
     if (destructionEntry && !destructionTarget && !destructionCity) {
       setDestructionQueue((q) => q.slice(1))
+    }
+  })
+
+  // Esimese rünnaku väljalaskmine → lae destruktsioonivideod vaikselt
+  // brauseri cache'i, et modali avanedes oleks video kohe valmis.
+  // Page load'i ajal EI laeta midagi; preload käivib ühe korra sessioonis
+  // (mooduli taseme guard) ja droonil on niigi minutid lennuaega.
+  const firstLaunchPreloadRef = useRef(false)
+  useEffect(() => {
+    if (!firstLaunchPreloadRef.current && state.started && state.missions.length > 0) {
+      firstLaunchPreloadRef.current = true
+      preloadCinematics()
     }
   })
 

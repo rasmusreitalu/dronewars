@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { VideoOff } from 'lucide-react'
 import { Target } from '../../sim'
 import { KIND_LABEL, pickAckLine, pickCityAckLine, pickCityLossLine, pickDestructionLine, useI18n } from '../../i18n'
+import { CINEMATICS, CITY_VIDEO } from './cinematics'
 
 // ---------------------------------------------------------------------------
 // DESTRUCTION SCENE (owner'i soov): kuvatakse AINULT siis, kui vaenlase
@@ -30,20 +31,8 @@ interface Props {
   onDisable: () => void
 }
 
-// Eelrenderdatud videod sihtmärgi tüübi kohta (Blender pipeline:
-// tools/blender/airfield_cinematic.py + kind_cinematics.py + cinematic_lib.py).
-// Kõik 7 tüüpi on kaetud; puuduva faili korral brauser lihtsalt ei mängi
-// videot (poster jääb mustaks) — generic three.js placeholder on varuvariant
-// ainult tundmatu tüübi jaoks.
-const CINEMATICS: Partial<Record<Target['kind'], string>> = {
-  airfield: '/cinematics/airfield-destroyed.mp4',
-  bridge: '/cinematics/bridge-destroyed.mp4',
-  sam: '/cinematics/sam-destroyed.mp4',
-  depot: '/cinematics/depot-destroyed.mp4',
-  radar: '/cinematics/radar-destroyed.mp4',
-  command: '/cinematics/command-destroyed.mp4',
-  fob: '/cinematics/fob-destroyed.mp4',
-}
+// Eelrenderdatud videod sihtmärgi tüübi kohta on moodulis './cinematics'
+// (CINEMATICS kaart) — sama nimekirja kasutab ka preloadCinematics().
 
 // --- Generic placeholder teiste tüüpide jaoks (TODO(kind-animations)) ---------
 
@@ -328,7 +317,7 @@ export const DestructionScene = memo(function DestructionScene({ target, city, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const smokeTexture = useMemo(() => makeSmokeTexture(), [])
-  const videoSrc = cityMode ? '/cinematics/city-destroyed.mp4' : target ? CINEMATICS[target.kind] : undefined
+  const videoSrc = cityMode ? CITY_VIDEO : target ? CINEMATICS[target.kind] : undefined
   const headerName = city ? city.name : target?.name ?? ''
   const headerKind = cityMode ? '' : kindLabel
   const modalKey = city ? city.id : target?.id
