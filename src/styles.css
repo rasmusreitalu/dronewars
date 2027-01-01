@@ -399,3 +399,41 @@ input:focus {
 .bar > div {
   height: 100%;
 }
+
+/* Header warnings: ainult ÜKS hoiatus, piiratud laius (flex-basis 300px,
+   et flex-wrap reakaupa ei murraks enne kahanemist) ja ellipsisega tekst –
+   nuppude rida ei liigu kunagi paigast. Alla 1280px peidetud täielikult. */
+.header-warnings {
+  display: flex;
+  align-items: center;
+  color: var(--red);
+  font-weight: 700;
+  font-size: 12px;
+  flex: 0 1 300px;
+  min-width: 0;
+  max-width: 300px;
+}
+
+.header-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.header-warning-icon {
+  flex-shrink: 0;
+}
+
+.header-warning-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1279px) {
+  .header-warnings {
+    display: none;
+  }
+}

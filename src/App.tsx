@@ -561,32 +561,26 @@ export default function App() {
           DroneWars
           <span className="logo-version">v0.4</span>
         </h1>
-        {/* Hoiatused header'i keskel – logo ja nuppude vahel (playtesti soov:
-            varem olid eraldi bännerina header'i all) */}
+        {/* Hoiatused header'i keskel – AINULT ÜKS (viimane = enemyInbound võidab,
+            muidu retaliation), laius piiratud ja tekst ellipsisega, et nuppude
+            rida ei läheks kunagi paigast (omaniku soov). Alla 1280px laiuse
+            peidab CSS hoiatused täielikult (.header-warnings styles.css-is). */}
         {(state.retaliation || enemyInbound > 0) && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              color: 'var(--red)',
-              fontWeight: 700,
-              fontSize: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            {state.retaliation && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ShieldAlert size={14} /> {t('sidebar.retaliation')}
+          <div className="header-warnings">
+            {enemyInbound > 0 ? (
+              <span className="header-warning">
+                <AlertTriangle size={14} className="header-warning-icon" />
+                <span className="header-warning-text">
+                  {t('sidebar.enemyInbound', {
+                    n: enemyInbound,
+                    s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
+                  })}
+                </span>
               </span>
-            )}
-            {enemyInbound > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <AlertTriangle size={14} />{' '}
-                {t('sidebar.enemyInbound', {
-                  n: enemyInbound,
-                  s: enemyInbound > 1 ? t('sidebar.enemyInboundPlural') : '',
-                })}
+            ) : (
+              <span className="header-warning">
+                <ShieldAlert size={14} className="header-warning-icon" />
+                <span className="header-warning-text">{t('sidebar.retaliation')}</span>
               </span>
             )}
           </div>
