@@ -187,15 +187,82 @@ function drawTargetIcon(
       break
     }
     case 'sam': {
-      // SAM: alus + kaldus raketitorud
+      // SAM patarei (air defence): roomikshassii + kabiin + kaks 45° tõstetud
+      // raketti lõhkepeade ja stabilisaatoritega + radariantenn.
+      // Statiiline – animatsioon rikuks pausil "ei joonista pidevalt" testi.
+      ctx.save()
+      ctx.translate(x, y)
+
+      // roomikud: lint + 3 ratast
       ctx.lineWidth = 1.5
-      ctx.strokeRect(x - 8, y + 3, 16, 4)
-      for (const dx of [-5, 0, 5]) {
+      ctx.strokeRect(-9, 4, 17, 3)
+      for (const wx of [-6, -0.5, 5]) {
         ctx.beginPath()
-        ctx.moveTo(x + dx - 2, y + 3)
-        ctx.lineTo(x + dx + 2, y - 6)
+        ctx.arc(wx, 5.5, 1.1, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // kabiin (esiosa), poolläbipaistev täide
+      ctx.globalAlpha = 0.3
+      ctx.fillRect(3, 0, 5, 4)
+      ctx.globalAlpha = 1
+      ctx.strokeRect(3, 0, 5, 4)
+
+      // platvormi post + hüdrotugi
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.moveTo(-3, 4)
+      ctx.lineTo(-3, 1)
+      ctx.moveTo(-1, 4)
+      ctx.lineTo(1.5, -0.5)
+      ctx.stroke()
+
+      // kaks raketti kaldus rööpal: rööbas (-3,1)->(4,-6),
+      // suund d=(s,-s), risti p=(s,s), s=√½
+      const s = Math.SQRT1_2
+      for (const off of [-1.7, 1.7]) {
+        const ox = s * off
+        const oy = s * off
+        const tailX = -3 + ox
+        const tailY = 1 + oy
+        const tipX = 4 + ox
+        const tipY = -6 + oy
+        // keha
+        ctx.lineWidth = 1.6
+        ctx.beginPath()
+        ctx.moveTo(tailX, tailY)
+        ctx.lineTo(tipX, tipY)
+        ctx.stroke()
+        // lõhkepea: täidetud kolmnurk
+        ctx.beginPath()
+        ctx.moveTo(tipX + s * 2.6, tipY - s * 2.6)
+        ctx.lineTo(tipX + s * 1.5, tipY + s * 1.5)
+        ctx.lineTo(tipX - s * 1.5, tipY - s * 1.5)
+        ctx.closePath()
+        ctx.fill()
+        // stabilisaatorid saba juures
+        ctx.lineWidth = 1.2
+        ctx.beginPath()
+        ctx.moveTo(tailX + s * 1.6, tailY + s * 1.6)
+        ctx.lineTo(tailX - s * 1.6, tailY - s * 1.6)
         ctx.stroke()
       }
+
+      // radariantenn taga: mast + taldrik (avamine üles) + toidevarras
+      ctx.lineWidth = 1.3
+      ctx.beginPath()
+      ctx.moveTo(-7, 4)
+      ctx.lineTo(-7, -1)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(-7, -3, 2.2, Math.PI * 0.15, Math.PI * 0.85)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(-7, -3)
+      ctx.lineTo(-7, -5.4)
+      ctx.stroke()
+
+      ctx.restore()
       break
     }
     case 'airfield': {

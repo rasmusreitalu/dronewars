@@ -5,7 +5,7 @@ import {
   Flag,
   Plane,
   Radar,
-  Shield,
+  Rocket,
   Warehouse,
   Waves,
 } from 'lucide-react'
@@ -19,7 +19,7 @@ const KIND_ICON: Record<TargetKind, LucideIcon> = {
   radar: Radar,
   command: Building2,
   airfield: Plane,
-  sam: Shield,
+  sam: Rocket,
   fob: Flag,
 }
 
