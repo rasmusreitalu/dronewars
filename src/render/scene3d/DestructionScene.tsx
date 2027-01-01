@@ -1,7 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { memo, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { VideoOff } from 'lucide-react'
+import { Check, VideoOff } from 'lucide-react'
 import { Target } from '../../sim'
 import { KIND_LABEL, pickAckLine, pickCityAckLine, pickCityLossLine, pickDestructionLine, useI18n } from '../../i18n'
 import { CINEMATICS, CITY_VIDEO } from './cinematics'
@@ -404,9 +404,9 @@ export const DestructionScene = memo(function DestructionScene({ target, city, o
           data-destr-ack
           className="btn-primary"
           onClick={onClose}
-          style={{ padding: '10px 34px', fontSize: 16, minWidth: 220 }}
+          style={{ padding: '10px 34px', fontSize: 16, minWidth: 220, justifyContent: 'center' }}
         >
-          {ack}
+          <Check size={16} /> {ack}
         </button>
       </div>
     </div>

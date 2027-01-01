@@ -807,10 +807,10 @@ export const DESTRUCTION_LINES: Record<Lang, Record<string, string[]>> = {
   },
 }
 
-/** Alumise nupu rändom tekstid. */
+/** Alumise nupu rändom tekstid — formaalne sõjaväeline toon. */
 export const ACK_LINES: Record<Lang, string[]> = {
-  en: ['Good.', 'Acknowledged.', 'Great success!', 'Hooray!', 'Target eliminated.', 'Well done!'],
-  et: ['Hea.', 'Vastu võetud.', 'Suurepärane edu!', 'Hurraa!', 'Sihtmärk likvideeritud.', 'Hästi tehtud!'],
+  en: ['Acknowledged.', 'Confirmed.', 'Target eliminated.', 'Mission accomplished.', 'Order executed.', 'Understood.'],
+  et: ['Vastu võetud.', 'Kinnitatud.', 'Sihtmärk likvideeritud.', 'Ülesanne täidetud.', 'Käsk täidetud.', 'Arusaadav.'],
 }
 
 // --- Oma linna kaotuse akna tekstid (sombrne toon, mitte võidukas) -----------
