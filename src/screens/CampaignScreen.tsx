@@ -27,22 +27,21 @@ import {
   Flag,
   FlaskConical,
   Info,
+  Menu,
   Move,
   Pause,
   Plane,
   Play,
   Plus,
-  RotateCcw,
   Rocket,
   Send,
   Settings,
   ShieldAlert,
-  Skull,
   Target as TargetIcon,
-  Trophy,
   X,
 } from 'lucide-react'
-import { GameOverOverlay } from '../ui/GameOverOverlay'
+import { useMissionShell } from './MissionShellContext'
+import type { FinishGatedSession, MissionSession } from '../scenarios/types'
 import { ObjectivesPanel } from '../ui/ObjectivesPanel'
 import { CitiesPanel } from '../ui/CitiesPanel'
 import { AudioSettingsOverlay } from '../ui/AudioSettingsOverlay'
@@ -54,16 +53,14 @@ const SPEEDS = [1, 2, 4, 8]
 
 interface CampaignScreenProps {
   store: GameStore
-  /** Header'i NEW SCENARIO + game over overlay'i nupp – shell omab popup'i. */
-  onNewScenario: () => void
-  /** Intro briefing (ObjectivesOverlay) renderdatakse shell'is; siin ainult Esc-käitus. */
-  tutorialOpen: boolean
-  onDismissTutorial: () => void
+  session: MissionSession
 }
 
 // DW-MISSION-001: kogu in-mission UI on shell'ist (App) eraldatud.
-// Session'i vahetus = remount (key prop App'is) – ei pärita stale UI state'i.
-export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTutorial }: CampaignScreenProps) {
+// Scenario nimi + pause menu avamine tulevad MissionShellContext'ist;
+// tulemuse avaldamine käib session'i finish gate'i kaudu (shell kuvab debriefing'u).
+export function CampaignScreen({ store, session }: CampaignScreenProps) {
+  const { scenarioName, onOpenPauseMenu } = useMissionShell()
   const { t, lang, setLang } = useI18n()
   const { state, alpha, version } = useGameSnapshot(store)
   useGameLoop(store)
@@ -93,7 +90,6 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
   const [fobError, setFobError] = useState<string | null>(null)
   const [selectedFobId, setSelectedFobId] = useState<string | null>(null)
   const [relocatingFobId, setRelocatingFobId] = useState<string | null>(null)
-  const [gameOverDismissed, setGameOverDismissed] = useState(false)
   const [audioOpen, setAudioOpen] = useState(false)
   const shownMissionsRef = useRef<Set<string>>(new Set())
 
@@ -221,6 +217,15 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
     animationsEnabled &&
     (destructionQueue.some((e) => e.type === 'city') ||
       state.cities.some((c) => c.destroyed && !seenCitiesRef.current.has(c.id)))
+
+  // DW-MISSION-001: mängu lõpp → ava session'i finish gate KUI city loss
+  // modal(id) on kinnitatud (sama cityLossPending loogika mis varem
+  // GameOverOverlay'tgate'is). Shell pollen'b getResult'i ja kuvab debriefing'u.
+  useEffect(() => {
+    if (state.gameOver && !cityLossPending) {
+      (session as Partial<FinishGatedSession>).openFinishGate?.()
+    }
+  })
 
   // Kui järjekorra esimest objekti enam ei eksisteeri, eemalda see
   useEffect(() => {
@@ -405,10 +410,6 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
             setLangMenuOpen(false)
             break
           }
-          if (tutorialOpen && !state.started) {
-            onDismissTutorial()
-            break
-          }
           if (overlay) {
             setOverlay(null)
             break
@@ -428,11 +429,15 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
             setFobError(null)
             break
           }
-          if (state.gameOver && !gameOverDismissed && !cityLossPending) {
-            setGameOverDismissed(true)
+          if (attackMissionId) {
+            setAttackMissionId(null)
             break
           }
-          if (attackMissionId) setAttackMissionId(null)
+          // Esc/B tühja koha peal → pause menu (kui miski muu pole avatud
+          // ja destruktsiooni modal'i pole ees)
+          if (state.started && !state.gameOver && destructionQueue.length === 0) {
+            onOpenPauseMenu()
+          }
           break
         case 'toggle-pause':
           store.togglePause()
@@ -449,7 +454,7 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
         }
       }
     },
-    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, gameOverDismissed, tutorialOpen, overlay, langMenuOpen, audioOpen, relocatingFobId, fobMode, cityLossPending],
+    [store, state.speed, state.gameOver, state.started, attackMissionId, aboutOpen, overlay, langMenuOpen, audioOpen, relocatingFobId, fobMode, cityLossPending, destructionQueue.length, onOpenPauseMenu],
   )
 
   useGameInput({ onAction })
@@ -531,6 +536,11 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
           DroneWars
           <span className="logo-version">v0.4</span>
         </h1>
+        {/* Aktiivse sessiooni stsenaariumi nimi (shell'ist context'i kaudu).
+            Kitsal ekraanil peidetud (CSS), et header'i nupud ei läheks paigast. */}
+        <span className="scenario-chip micro" data-testid="hud-scenario-name" style={{ color: 'var(--amber)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+          {scenarioName}
+        </span>
         {/* Hoiatused header'i keskel – AINULT ÜKS (viimane = enemyInbound võidab,
             muidu retaliation), laius piiratud ja tekst ellipsisega, et nuppude
             rida ei läheks kunagi paigast (omaniku soov). Alla 1280px laiuse
@@ -566,8 +576,8 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
               <Play size={12} /> {t('header.startCampaign')}
             </button>
           )}
-          <button data-focusable onClick={onNewScenario}>
-            <RotateCcw size={12} /> {t('header.newScenario')}
+          <button data-focusable data-testid="open-pause-menu" onClick={onOpenPauseMenu}>
+            <Menu size={12} /> {t('header.menu')}
           </button>
           <button data-focusable onClick={openAbout}>
             <Info size={12} /> {t('header.about')}
@@ -929,48 +939,6 @@ export function CampaignScreen({ store, onNewScenario, tutorialOpen, onDismissTu
       {audioOpen && <AudioSettingsOverlay onClose={() => setAudioOpen(false)} />}
 
       {aboutOpen && <AboutPopup onClose={() => setAboutOpen(false)} />}
-
-      {state.gameOver && !gameOverDismissed && !cityLossPending && (
-        <GameOverOverlay
-          state={state}
-          onNewScenario={() => {
-            // DW07: peida Game Over ENNE New Scenario avamist – muidu jääb
-            // uus dialoog Game Over'i taha (z-index konflikt, nupp ei kliki)
-            setGameOverDismissed(true)
-            onNewScenario()
-          }}
-          onClose={() => setGameOverDismissed(true)}
-        />
-      )}
-
-      {state.gameOver && gameOverDismissed && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 70,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: state.gameOver === 'victory' ? 'var(--amber)' : 'var(--red)',
-            color: state.gameOver === 'victory' ? '#14100a' : '#fff',
-            fontWeight: 'bold',
-            padding: '6px 18px',
-            zIndex: 40,
-            pointerEvents: 'none',
-            fontSize: 14,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
-          }}
-        >
-          {state.gameOver === 'victory' ? <Trophy size={15} /> : <Skull size={15} />}
-          {t('banner.campaignOver', {
-            result: t(state.gameOver === 'victory' ? 'banner.victory' : 'banner.defeat'),
-          })}
-        </div>
-      )}
 
       {state.started && state.paused && (
         <div

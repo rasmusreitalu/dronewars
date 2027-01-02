@@ -3,13 +3,16 @@ import { AudioToggles } from './AudioToggles'
 import { useI18n } from '../i18n'
 
 interface Props {
-  onStart: () => void
-  onExplore: () => void
+  onStart?: () => void
+  onExplore?: () => void
+  /** Menu režiim (scenario selection): üks Continue nupp kahe asemel. */
+  onContinue?: () => void
 }
 
-// Esmakordne missiooni briefing – kuvatakse enne kampaania algust,
-// kuni mängija selle sulgeb (localStorage 'dw_tutorial_v2').
-export function ObjectivesOverlay({ onStart, onExplore }: Props) {
+// Esmakordne missiooni briefing – DW-MISSION-001 järgi kuvatakse page load'il
+// scenario selection'i peal (sim EI käivitu) ühe Continue nupuga; helivalikud
+// saavad alati enne mängu teha (omaniku kriitiline playtesti-parandus).
+export function ObjectivesOverlay({ onStart, onExplore, onContinue }: Props) {
   const { t } = useI18n()
   const doctrine = [1, 2, 3, 4, 5]
 
@@ -90,12 +93,20 @@ export function ObjectivesOverlay({ onStart, onExplore }: Props) {
         <AudioToggles />
 
         <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-          <button data-focusable className="btn-primary" onClick={onStart}>
-            <Play size={14} /> {t('briefing.start')}
-          </button>
-          <button data-focusable onClick={onExplore}>
-            {t('briefing.explore')}
-          </button>
+          {onContinue ? (
+            <button data-focusable data-testid="intro-continue" className="btn-primary" onClick={onContinue}>
+              <Play size={14} /> {t('briefing.continue')}
+            </button>
+          ) : (
+            <>
+              <button data-focusable className="btn-primary" onClick={onStart}>
+                <Play size={14} /> {t('briefing.start')}
+              </button>
+              <button data-focusable onClick={onExplore}>
+                {t('briefing.explore')}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

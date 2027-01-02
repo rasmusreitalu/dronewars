@@ -80,10 +80,25 @@ export interface MissionSession {
   getHud(lang: Lang): MissionHud
   /** Lõpptulemus või null, kui missioon veel kestab. */
   getResult(lang: Lang): MissionResult | null
+  /** Pausi sim (idempotentne) – pause menu capability. Vabatahtlik. */
+  pause?(): void
+  /** Resuumi sim (idempotentne). Vabatahtlik. */
+  resume?(): void
+  /** Kas sim on parasjagu pausis. Vabatahtlik. */
+  isPaused?(): boolean
   /** Vabasta session-scoped ressursid (clock, listenerid, callback'id). */
   dispose(): void
   /** Scenario enda in-mission screen (common shell renderdab selle). */
   readonly Screen: ComponentType<{ session: MissionSession }>
+}
+
+/**
+ * Session, mille tulemus avaldub alles siis, kui in-mission UI on selle
+ * kuvamiseks valmis (nt city loss modal on kinnitatud). Shell pollen'b
+ * getResult'i session'i listenerite kaudu.
+ */
+export interface FinishGatedSession extends MissionSession {
+  openFinishGate(): void
 }
 
 export interface CreateSessionOptions {

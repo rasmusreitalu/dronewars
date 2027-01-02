@@ -60,6 +60,7 @@ class SyntheticSession implements MissionSession {
   readonly counterStore = new CounterStore()
   readonly Screen = SyntheticScreen
   private disposed = false
+  private paused = false
 
   constructor(
     readonly difficulty: Difficulty,
@@ -98,6 +99,18 @@ class SyntheticSession implements MissionSession {
       ],
       summary: lang === 'et' ? 'Sünteetiline test-missioon läbitud.' : 'Synthetic test mission complete.',
     }
+  }
+
+  pause(): void {
+    this.paused = true
+  }
+
+  resume(): void {
+    this.paused = false
+  }
+
+  isPaused(): boolean {
+    return this.paused
   }
 
   dispose(): void {

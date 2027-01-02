@@ -437,3 +437,12 @@ input:focus {
     display: none;
   }
 }
+
+/* DW-MISSION-001: aktiivse sessiooni stsenaariumi nimi header'is.
+   Alla 1400px peidetud, et header'i nuppude rida ei läheks kunagi paigast
+   (koos hoiatustega 1280px peal ruumi ei jätkuks). */
+@media (max-width: 1399px) {
+  .scenario-chip {
+    display: none;
+  }
+}
