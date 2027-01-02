@@ -18,7 +18,10 @@ or setup error. The script targets a local Vite dev server only and mutates
 only the browser's temporary game state. Audio is verified by counting
 play() calls, not by listening. Dev-only hooks (window.__dwStore /
 window.__dwState, guarded by import.meta.env.DEV) drive the game clock and
-state inspection; they are excluded from production builds.
+state inspection; they are excluded from production builds. DW-MISSION-001
+added window.__dwShell (phase/session inspection + openBriefing) — same DEV
+guard. Page load is now the scenario selection screen (no running session);
+missions start via card -> briefing -> Start Mission.
 
 Coverage (REVIEW-002C owner acceptance list):
   1. Search text input does not trigger game shortcuts.
@@ -30,8 +33,9 @@ Coverage (REVIEW-002C owner acceptance list):
   5. Invalid fractional quantities are rejected.
   6. Map remains visible at supported small resolutions.
   7. Automatic 3D attack view remains disabled.
-  8. New Scenario works after defeat (city loss modals are acked first —
-     they appear BEFORE the game over screen by owner decision).
+  8. Debriefing works after defeat (DW-MISSION-001: city loss modals are
+     acked first — they appear BEFORE the debriefing screen; Select Mission
+     returns to scenario selection and a fresh mission can be started).
   9. FOB placement/relocation cancellation behaviour remains valid. (NEW 002C)
  10. Risk UI shows honest estimate labels, never false certainty.   (NEW 002C)
  11. Destruction animation modal appears on target destruction with
@@ -66,17 +70,22 @@ def run(page, url):
         };
     """)
     page.goto(url, wait_until='domcontentloaded', timeout=45000)
-    page.wait_for_selector('[data-modal] button', timeout=45000)
+    # DW-MISSION-001 flow: page load = scenario selection (NO running session),
+    # intro briefing over it with a single Continue button.
+    page.wait_for_function('window.__dwShell', timeout=15000)
+    page.wait_for_selector('[data-testid="intro-continue"]', timeout=45000)
+    assert js('window.__dwShell.hasSession()') is False  # sim ei käivitu menu's
+    page.locator('[data-testid="intro-continue"]').click()
+    # Use a fixed scenario so the first target and initial stock are known.
+    page.locator('[data-testid="scenario-open-border-war"]').click()
+    page.locator('[data-testid="brief-seed"]').fill('123')
+    page.locator('[data-testid="brief-start"]').click()
+    page.wait_for_function("window.__dwShell.getPhase() === 'running'", timeout=15000)
     # Dev-only hook (import.meta.env.DEV guard) — required because Vite HMR
     # timestamps create separate module instances, breaking prototype patching.
     page.wait_for_function('window.__dwStore && window.__dwState', timeout=15000)
-    # Use a fixed scenario so the first target and initial stock are known.
-    page.locator('[data-modal] button').filter(has_text='Explore map first').click()
-    page.locator('header button').filter(has_text='New scenario').click()
-    page.locator('[data-modal] input[type="text"]').fill('123')
-    page.locator('[data-modal] button.btn-primary').click()
-    page.locator('header button.btn-primary').click()
-    page.wait_for_function('window.__dwStore && window.__dwState().started && window.__dwState().map.seed === 123')
+    page.locator('header button.btn-primary').click()  # START CAMPAIGN (pre-start explore säilib)
+    page.wait_for_function('window.__dwState().started && window.__dwState().map.seed === 123')
     print("Veteran, seed 123, Chromium", page.context.browser.version)
 
     page.locator('[title="Targets"]').click()
@@ -237,45 +246,53 @@ def run(page, url):
     check('7. Rünnakuvaade EI avane automaatselt (ajutiselt väljas)',
           status == 'attacking' and scene == 0, (status, scene))
 
-    # --- 8. New Scenario works after defeat ---
+    # --- 8. Debriefing works after defeat (DW-MISSION-001) ---
     js("""() => {
         if (window.__dwState().paused) window.__dwStore.togglePause();
         for (const c of window.__dwState().cities) { c.hp=0; c.destroyed=true }
         window.__dwStore.advance(100);
     }""")
-    # City loss modalid ilmuvad ENNE game over ekraani — kinnita need kõik ära
+    # City loss modalid ilmuvad ENNE debriefing'ut — kinnita need kõik ära
     city_modal_seen = False
     city_line = ''
     city_video_ok = False
+    phase_during_city_modal = ''
     for _ in range(14):
         page.wait_for_timeout(300)
         if page.locator('[data-destruction-modal]').count() == 0:
             break
         if page.locator('[data-destr-city]').count() > 0:
             city_modal_seen = True
+            phase_during_city_modal = js('window.__dwShell.getPhase()')
             city_line = page.locator('[data-destr-line]').inner_text()
             v = page.locator('[data-destr-video]')
             city_video_ok = v.count() == 1 and 'city-destroyed.mp4' in (v.get_attribute('src') or '')
         page.locator('[data-destr-ack]').click()
-    check('8a. Linna kaotuse modal ENNE game over ekraani (city video + tekst)',
-          city_modal_seen and city_video_ok and bool(city_line.strip()),
-          (city_modal_seen, city_video_ok, city_line))
-    page.locator('[data-modal] button.btn-primary').filter(has_text='New scenario').click()
-    create = page.locator('[data-modal] input[type="text"]').locator('xpath=ancestor::*[@data-modal][1]').locator('button.btn-primary')
-    visible = create.evaluate("""el => {
+    check("8a. Linna kaotuse modal ENNE debriefing'ut (city video + tekst)",
+          city_modal_seen and city_video_ok and bool(city_line.strip())
+          and phase_during_city_modal != 'finished',
+          (city_modal_seen, city_video_ok, city_line, phase_during_city_modal))
+    # Pärast viimase city modal'i kinnitamist avaneb finish gate → debriefing
+    page.wait_for_selector('[data-testid="debriefing-screen"]', timeout=10000)
+    outcome = page.locator('[data-testid="debrief-outcome"]').inner_text()
+    select_btn = page.locator('[data-testid="debrief-select"]')
+    visible = select_btn.evaluate("""el => {
         const r = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }""")
-    layers = js("""[...document.querySelectorAll('[data-modal]')].map(e =>
-        [e.innerText.split('\\n')[0], getComputedStyle(e).zIndex])""")
-    check('8. Uue stsenaariumi nupp on kaotuse järel klõpsatav', visible, layers)
+    check('8. Debriefing pärast kaotust: Select Mission klõpsatav',
+          visible and ('FAILED' in outcome.upper() or 'EBA' in outcome.upper()),
+          (visible, outcome))
 
     # --- 11-13. Destruktsioonianimatsioon (NEW, owner'i soov) ---
-    # Check 8 jättis stsenaariumi popup'i avatuks — täida seed ja loo.
-    page.locator('[data-modal] input[type="text"]').fill('123')
-    create_btn = page.locator('[data-modal] input[type="text"]').locator('xpath=ancestor::*[@data-modal][1]').locator('button.btn-primary')
-    create_btn.click()
-    page.locator('header button.btn-primary').click()
+    # Debriefing -> Select Mission -> selection -> uus missioon (seed 123)
+    select_btn.click()
+    page.wait_for_function("window.__dwShell.getPhase() === 'selection'")
+    page.locator('[data-testid="scenario-open-border-war"]').click()
+    page.locator('[data-testid="brief-seed"]').fill('123')
+    page.locator('[data-testid="brief-start"]').click()
+    page.wait_for_function("window.__dwShell.getPhase() === 'running'")
+    page.locator('header button.btn-primary').click()  # START CAMPAIGN
     # Uus store: tick on väike (vana store'i tick oli tuhandeid) — väldib race'i
     page.wait_for_function('window.__dwState().started && window.__dwState().tick < 500')
 
