@@ -899,6 +899,17 @@ const I18nContext = createContext<I18nValue>({
   t: (k) => k,
 })
 
+/** Mitte-React kasutus (nt scenario adapter'id): sama interpolatsioon mis t(). */
+export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
+  let s = (lang === 'et' ? ET[key] : EN[key]) ?? EN[key] ?? key
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      s = s.split(`{${k}}`).join(String(v))
+    }
+  }
+  return s
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(detectLang)
 
@@ -913,15 +924,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => {
-      let s = (lang === 'et' ? ET[key] : EN[key]) ?? EN[key] ?? key
-      if (vars) {
-        for (const [k, v] of Object.entries(vars)) {
-          s = s.split(`{${k}}`).join(String(v))
-        }
-      }
-      return s
-    },
+    (key: string, vars?: Record<string, string | number>) => translate(lang, key, vars),
     [lang],
   )
 
